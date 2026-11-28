@@ -154,6 +154,7 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
             lines.append(f"| {label} | ${w[key]:,.2f} | {w['shares'][key]:.1%} |")
         lines.append(f"| Total billed | ${w['billed']:,.2f} | 100.0% |")
         lines.append(f"\nUnreconciled difference: ${w['unreconciled']:,.2f}.")
+        lines += ["", "![Where billed dollars go](dollar_waterfall.png)"]
     if independence and "chi2" in independence:
         i = independence
         lines += ["", "## Plan vs denial: independence test", "",
@@ -461,6 +462,33 @@ def plot_denial_categories(cats: list[dict], out_path) -> bool:
     ax.set_xlabel("percent")
     ax.set_title("Denials by broad category (synthetic, illustrative taxonomy)")
     ax.legend(loc="lower right", fontsize=8)
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=120)
+    plt.close(fig)
+    return True
+
+
+def plot_dollar_waterfall(w: dict, out_path) -> bool:
+    """Waterfall of billed dollars: each component starts where the previous
+    one ended, so the bars tile the total billed. Skips an empty store.
+    Synthetic data, illustrative rules."""
+    if not w or not w.get("billed"):
+        return False
+    parts = [("Denied billed", "denied_billed", "#a61e4d"), ("Network discount", "network_discount", "#868e96"),
+             ("Member share", "member_share", "#f08c00"), ("Plan paid", "plan_paid", "#2b8a3e")]
+    fig, ax = plt.subplots(figsize=(8, 3.6))
+    left = 0.0
+    for i, (label, key, color) in enumerate(parts):
+        val = w[key] / 1e6
+        ax.barh(i, val, left=left, color=color)
+        ax.text(left + val + 0.05, i, f"\\${w[key] / 1e6:,.2f}M ({w['shares'][key]:.1%})", va="center", fontsize=8)
+        left += val
+    ax.set_yticks(range(len(parts)))
+    ax.set_yticklabels([p[0] for p in parts])
+    ax.invert_yaxis()
+    ax.set_xlim(0, w["billed"] / 1e6 * 1.3)
+    ax.set_xlabel("millions of dollars, cumulative (total billed \\${:,.2f}M)".format(w["billed"] / 1e6))
+    ax.set_title("Where billed dollars go (synthetic, illustrative)")
     fig.tight_layout()
     fig.savefig(out_path, dpi=120)
     plt.close(fig)

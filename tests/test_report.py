@@ -87,3 +87,15 @@ def test_limitations_doc_covers_known_simplifications_and_is_linked():
     for phrase in ("adjusted", "nominal allowed amount", "Plan type and age band", "generator-shaped", "enrollment"):
         assert phrase in doc
     assert "docs/generator-limitations.md" in (root / "README.md").read_text()
+
+
+def test_plot_dollar_waterfall_writes_png_and_skips_empty(tmp_path):
+    w = {"billed": 350.0, "denied_billed": 200.0, "network_discount": 30.0, "member_share": 20.0,
+         "plan_paid": 100.0, "unreconciled": 0.0,
+         "shares": {"denied_billed": 0.5714, "network_discount": 0.0857, "member_share": 0.0571, "plan_paid": 0.2857}}
+    out = tmp_path / "w.png"
+    assert report.plot_dollar_waterfall(w, out) is True and out.stat().st_size > 1000
+    assert report.plot_dollar_waterfall({"billed": 0.0}, tmp_path / "n.png") is False
+    assert not (tmp_path / "n.png").exists()
+    md = report.render_markdown([], [], [], 3, waterfall=w)
+    assert "![Where billed dollars go](dollar_waterfall.png)" in md
