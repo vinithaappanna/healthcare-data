@@ -174,3 +174,25 @@ def test_batches_command_groups_by_batch_marker(tmp_path, capsys):
                    {"batch": "61127-B02", "claims": 1, "denial_rate": 0.0}]
     assert cli.main(["batches"], store=tmp_path / "missing.csv") == 0
     assert json.loads(capsys.readouterr().out) == []
+
+
+def test_dollar_waterfall_splits_and_reconciles(tmp_path, capsys):
+    from healthdata import report
+    path = tmp_path / "w.csv"
+    pipe = Pipeline(path)
+    pipe.ingest([
+        make_valid("CLM-1", billed_amount=100, allowed_amount=80, paid_amount=60),
+        make_valid("CLM-2", billed_amount=200, allowed_amount=10, paid_amount=0, status="denied",
+                   denial_reason="duplicate claim"),
+        make_valid("CLM-3", billed_amount=50, allowed_amount=40, paid_amount=40),
+    ])
+    w = pipe.dollar_waterfall()
+    assert (w["billed"], w["denied_billed"], w["network_discount"], w["member_share"], w["plan_paid"]) == \
+        (350.0, 200.0, 30.0, 20.0, 100.0)
+    assert w["unreconciled"] == 0.0 and w["shares"]["denied_billed"] == round(200 / 350, 4)
+    assert cli.main(["waterfall"], store=path) == 0
+    assert json.loads(capsys.readouterr().out)["plan_paid"] == 100.0
+    md = report.render_markdown([], [], [], 3, waterfall=w)
+    assert "| Denied billed | $200.00 | 57.1% |" in md and "Unreconciled difference: $0.00." in md
+    empty = Pipeline(tmp_path / "e.csv").dollar_waterfall()
+    assert empty["billed"] == 0.0 and empty["shares"]["plan_paid"] == 0.0

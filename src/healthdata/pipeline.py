@@ -510,6 +510,30 @@ class Pipeline:
                         "differs_from_overall": not (lo <= overall <= hi)})
         return sorted(out, key=lambda r: (-r["claims"], r["plan"]))
 
+    def dollar_waterfall(self) -> dict:
+        """Where every billed dollar goes. Denied claims count whole under
+        denied_billed (their nominal allowed amount is ignored). On non-denied
+        claims billed splits into network discount (billed - allowed), member
+        share (allowed - paid) and plan paid. The four parts add back to total
+        billed (up to cent rounding), which is the check. Synthetic data."""
+        t = {"billed": 0.0, "denied_billed": 0.0, "network_discount": 0.0, "member_share": 0.0, "plan_paid": 0.0}
+        for row in self.load_store().values():
+            b = float(row["billed_amount"] or 0)
+            t["billed"] += b
+            if row["status"] == "denied":
+                t["denied_billed"] += b
+                continue
+            a, p = float(row["allowed_amount"] or 0), float(row["paid_amount"] or 0)
+            t["network_discount"] += b - a
+            t["member_share"] += a - p
+            t["plan_paid"] += p
+        out = {k: round(v, 2) for k, v in t.items()}
+        parts = out["denied_billed"] + out["network_discount"] + out["member_share"] + out["plan_paid"]
+        out["unreconciled"] = round(out["billed"] - parts, 2)
+        out["shares"] = {k: round(t[k] / t["billed"], 4) if t["billed"] else 0.0
+                         for k in ("denied_billed", "network_discount", "member_share", "plan_paid")}
+        return out
+
     def plan_cost_sharing(self) -> list[dict]:
         """Per plan type, on non-denied claims: network discount (billed to
         allowed) and member cost share (allowed minus paid, as a share of

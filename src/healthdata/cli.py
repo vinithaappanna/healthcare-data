@@ -80,7 +80,7 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
     for name in ("claim", "member", "plan", "procedure", "diagnosis"):
         sub.add_parser(name).add_argument("key")
-    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches"):
+    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "waterfall"):
         sub.add_parser(name)        # whole-store views: no key
     args = parser.parse_args(argv)
     pipe = Pipeline(store or Path(__file__).resolve().parents[2] / "data" / "claims.csv")
@@ -94,6 +94,9 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
         results = run_checks(rows)
         print(json.dumps([{"check": n, "issues": len(i), "ok": not i, "examples": i[:3]} for n, i in results], indent=2))
         return 0 if all(not i for _n, i in results) else 2      # 2: a gate failed, same as reconcile
+    if args.cmd == "waterfall":
+        print(json.dumps(pipe.dollar_waterfall(), indent=2))
+        return 0
     if args.cmd == "batches":
         print(json.dumps(pipe.batch_summary(), indent=2))
         return 0

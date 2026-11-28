@@ -25,6 +25,7 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                     duplicates: list[dict] | None = None,
                     trend: list[dict] | None = None,
                     cost_sharing: list[dict] | None = None,
+                    waterfall: dict | None = None,
                     billed_out: list[dict] | None = None,
                     dispersion: dict | None = None,
                     independence: dict | None = None,
@@ -142,6 +143,17 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
         for r in cost_sharing:
             lines.append(f"| {r['plan']} | {r['claims']} | {r['network_discount']:.1%} | "
                          f"{r['member_cost_share']:.1%} |")
+    if waterfall and waterfall.get("billed"):
+        w = waterfall
+        lines += ["", "## Where billed dollars go", "",
+                  "Denied claims count whole as denied billed. On non-denied claims, billed splits into network discount, "
+                  "member share and plan paid. Synthetic data; illustrative rules, not real benefit design.", "",
+                  "| Component | Dollars | Share of billed |", "| --- | ---: | ---: |"]
+        for label, key in (("Denied billed", "denied_billed"), ("Network discount", "network_discount"),
+                           ("Member share", "member_share"), ("Plan paid", "plan_paid")):
+            lines.append(f"| {label} | ${w[key]:,.2f} | {w['shares'][key]:.1%} |")
+        lines.append(f"| Total billed | ${w['billed']:,.2f} | 100.0% |")
+        lines.append(f"\nUnreconciled difference: ${w['unreconciled']:,.2f}.")
     if independence and "chi2" in independence:
         i = independence
         lines += ["", "## Plan vs denial: independence test", "",
