@@ -80,7 +80,7 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
     for name in ("claim", "member", "plan", "procedure", "diagnosis"):
         sub.add_parser(name).add_argument("key")
-    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "waterfall", "stats"):
+    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "waterfall", "stats", "costshare"):
         sub.add_parser(name)        # whole-store views: no key
     args = parser.parse_args(argv)
     pipe = Pipeline(store or Path(__file__).resolve().parents[2] / "data" / "claims.csv")
@@ -100,6 +100,12 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
                           "age_band_denial_independence": pipe.age_band_denial_independence(),
                           "note": "synthetic data; labels drawn independently of denial status, so a large p-value "
                                   "is expected and is not evidence of fairness"}, indent=2))
+        return 0
+    if args.cmd == "costshare":
+        print(json.dumps({"by_plan": pipe.plan_cost_sharing(),
+                          "by_age_band": pipe.cost_sharing_by_age_band(),
+                          "note": "synthetic data, non-denied claims only; benefit design is not modeled, "
+                                  "so gaps describe this dataset and say nothing about real groups"}, indent=2))
         return 0
     if args.cmd == "waterfall":
         print(json.dumps(pipe.dollar_waterfall(), indent=2))

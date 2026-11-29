@@ -41,6 +41,7 @@ python scripts/query.py member MBR-0076   # claim / member / plan / procedure / 
 python scripts/query.py reconcile         # do all views account for the store? (exit 2 if not)
 python scripts/query.py batches           # claims per ingest batch
 python scripts/query.py waterfall         # billed dollars split: denied, network discount, member share, plan paid
+python scripts/query.py costshare         # member cost share by plan and by age band (non-denied claims)
 python scripts/query.py stats             # billed percentiles + plan/age vs denial independence tests
 python scripts/query.py profile           # column profile: blanks, distinct values, numeric range
 python scripts/query.py denials           # denial categories and denied dollars by plan

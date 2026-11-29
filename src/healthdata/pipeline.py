@@ -534,6 +534,32 @@ class Pipeline:
                          for k in ("denied_billed", "network_discount", "member_share", "plan_paid")}
         return out
 
+    def cost_sharing_by_age_band(self, min_claims: int = 20) -> list[dict]:
+        """Member cost share (allowed minus paid, as a share of allowed) per age
+        band on non-denied claims, plus each band's gap to the overall share in
+        percentage points. Bands under `min_claims` are listed but flagged
+        `low_volume`. Descriptive and synthetic: benefit design is not modeled,
+        so a gap is a pattern in this data, not a finding about any real group."""
+        bands: dict[str, dict] = {}
+        for row in self.load_store().values():
+            if row["status"] == "denied":
+                continue
+            b = bands.setdefault(row["age_band"] or "Unknown", {"claims": 0, "allowed": 0.0, "paid": 0.0})
+            b["claims"] += 1
+            b["allowed"] += float(row["allowed_amount"] or 0)
+            b["paid"] += float(row["paid_amount"] or 0)
+        tot_allowed = sum(b["allowed"] for b in bands.values())
+        tot_paid = sum(b["paid"] for b in bands.values())
+        overall = (tot_allowed - tot_paid) / tot_allowed if tot_allowed else 0.0
+        out = []
+        for name, b in bands.items():
+            share = (b["allowed"] - b["paid"]) / b["allowed"] if b["allowed"] else 0.0
+            out.append({"age_band": name, "claims": b["claims"],
+                        "member_cost_share": round(share, 4),
+                        "gap_pp": round((share - overall) * 100, 2),
+                        "low_volume": b["claims"] < min_claims})
+        return sorted(out, key=lambda r: (-r["member_cost_share"], r["age_band"]))
+
     def plan_cost_sharing(self) -> list[dict]:
         """Per plan type, on non-denied claims: network discount (billed to
         allowed) and member cost share (allowed minus paid, as a share of

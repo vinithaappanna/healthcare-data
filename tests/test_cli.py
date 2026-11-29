@@ -241,3 +241,12 @@ def test_stats_command_bundles_percentiles_and_both_independence_tests(tmp_path,
     assert set(out) == {"billed_percentiles", "plan_denial_independence", "age_band_denial_independence", "note"}
     assert {r["plan"] for r in out["billed_percentiles"]} == {"PPO", "EPO"}
     assert out["plan_denial_independence"]["df"] == 1 and "chi2" in out["age_band_denial_independence"]
+
+
+def test_costshare_command_has_plan_and_age_views_and_note(tmp_path, capsys):
+    path = store(tmp_path)
+    assert cli.main(["costshare"], store=path) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert {r["plan"] for r in out["by_plan"]} == {"PPO", "HMO"}
+    assert out["by_age_band"][0]["age_band"] == "30-44"      # denied claim excluded, others share a band
+    assert "say nothing about real groups" in out["note"]

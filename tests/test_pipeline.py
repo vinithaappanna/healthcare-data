@@ -997,3 +997,24 @@ def test_billed_outliers_ratio_min_claims_and_render(tmp_path):
     assert Pipeline(tmp_path / "none.csv").billed_outliers() == []
     md = report.render_markdown([], [], [], 0, billed_out=out)
     assert "| CLM-BIG | 99213 | 450.00 | 100.00 | 4.5x |" in md and "no true outliers" in md
+
+
+def test_cost_sharing_by_age_band_math_gap_and_flags(tmp_path):
+    pipe = Pipeline(tmp_path / "c.csv")
+    pipe.ingest([
+        make_valid("CLM-1", member_id="MBR-1", age_band="0-17", allowed_amount=100, paid_amount=90),
+        make_valid("CLM-2", member_id="MBR-2", age_band="60-74", allowed_amount=100, paid_amount=70),
+        make_valid("CLM-3", member_id="MBR-2", age_band="60-74", allowed_amount=100, paid_amount=70),
+        make_valid("CLM-4", member_id="MBR-3", age_band="0-17", billed_amount=500, allowed_amount=0,
+                   paid_amount=0, status="denied", denial_reason="duplicate claim"),
+    ])
+    out = {r["age_band"]: r for r in pipe.cost_sharing_by_age_band(min_claims=2)}
+    assert out["60-74"]["member_cost_share"] == 0.3 and out["0-17"]["member_cost_share"] == 0.1
+    # overall = (300-230)/300 = 0.2333; gaps are relative to it, in percentage points
+    assert out["60-74"]["gap_pp"] == 6.67 and out["0-17"]["gap_pp"] == -13.33
+    assert out["0-17"]["low_volume"] is True and out["60-74"]["low_volume"] is False  # denied claim not counted
+    assert [r["age_band"] for r in pipe.cost_sharing_by_age_band()] == ["60-74", "0-17"]
+
+
+def test_cost_sharing_by_age_band_empty_store(tmp_path):
+    assert Pipeline(tmp_path / "c.csv").cost_sharing_by_age_band() == []
