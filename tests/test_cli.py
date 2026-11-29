@@ -228,3 +228,16 @@ def test_age_band_denial_independence_detects_dependence_and_renders(tmp_path):
     one = Pipeline(tmp_path / "b.csv")
     one.ingest([make_valid("CLM-Z1")])
     assert one.age_band_denial_independence() == {"bands": 1}
+
+
+def test_stats_command_bundles_percentiles_and_both_independence_tests(tmp_path, capsys):
+    path = tmp_path / "s.csv"
+    Pipeline(path).ingest([make_valid(f"CLM-{i}", billed_amount=float(i), plan_type="PPO" if i % 2 else "EPO",
+                                      age_band="30-44" if i % 3 else "45-59", status="denied" if i % 5 == 0 else "paid",
+                                      denial_reason="duplicate claim" if i % 5 == 0 else "")
+                           for i in range(1, 61)])
+    assert cli.main(["stats"], store=path) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert set(out) == {"billed_percentiles", "plan_denial_independence", "age_band_denial_independence", "note"}
+    assert {r["plan"] for r in out["billed_percentiles"]} == {"PPO", "EPO"}
+    assert out["plan_denial_independence"]["df"] == 1 and "chi2" in out["age_band_denial_independence"]
