@@ -7,6 +7,7 @@
   python scripts/query.py diagnosis I10
   python scripts/query.py batches      # claims per ingest batch
   python scripts/query.py profile      # column profile: blanks, distinct values, numeric range
+  python scripts/query.py memberconc   # top-decile member share of paid dollars and Gini
   python scripts/query.py denials      # denial categories and denied dollars by plan
 
 Read-only. All data is synthetic.
@@ -80,7 +81,7 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
     for name in ("claim", "member", "plan", "procedure", "diagnosis"):
         sub.add_parser(name).add_argument("key")
-    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "waterfall", "stats", "costshare"):
+    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "waterfall", "stats", "costshare", "memberconc"):
         sub.add_parser(name)        # whole-store views: no key
     args = parser.parse_args(argv)
     pipe = Pipeline(store or Path(__file__).resolve().parents[2] / "data" / "claims.csv")
@@ -106,6 +107,11 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
                           "by_age_band": pipe.cost_sharing_by_age_band(),
                           "note": "synthetic data, non-denied claims only; benefit design is not modeled, "
                                   "so gaps describe this dataset and say nothing about real groups"}, indent=2))
+        return 0
+    if args.cmd == "memberconc":
+        print(json.dumps({**pipe.member_paid_concentration(),
+                          "note": "synthetic data; paid dollars across members in this dataset, "
+                                  "not a statement about any real population"}, indent=2))
         return 0
     if args.cmd == "waterfall":
         print(json.dumps(pipe.dollar_waterfall(), indent=2))

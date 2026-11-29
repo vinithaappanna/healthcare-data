@@ -250,3 +250,29 @@ def test_costshare_command_has_plan_and_age_views_and_note(tmp_path, capsys):
     assert {r["plan"] for r in out["by_plan"]} == {"PPO", "HMO"}
     assert out["by_age_band"][0]["age_band"] == "30-44"      # denied claim excluded, others share a band
     assert "say nothing about real groups" in out["note"]
+
+
+def _conc_store(tmp_path, paids):
+    path = tmp_path / f"k{len(list(tmp_path.glob('k*.csv')))}.csv"
+    Pipeline(path).ingest([make_valid(f"CLM-{i}", member_id=f"MBR-{i:04d}", billed_amount=1000,
+                                      allowed_amount=900, paid_amount=p) for i, p in enumerate(paids)])
+    return Pipeline(path)
+
+
+def test_paid_concentration_equal_and_skewed(tmp_path):
+    eq = _conc_store(tmp_path, [100] * 10).member_paid_concentration()
+    assert eq["members"] == 10 and eq["top_members"] == 1 and eq["top_share_of_paid"] == 0.1 and eq["gini"] == 0.0
+    sk = _conc_store(tmp_path, [0] * 9 + [500]).member_paid_concentration()
+    assert sk["top_share_of_paid"] == 1.0 and sk["gini"] == 0.9     # one of ten holds everything: (n-1)/n
+
+
+def test_paid_concentration_guards_small_or_unpaid(tmp_path):
+    assert _conc_store(tmp_path, [100] * 3).member_paid_concentration() == {"members": 3}
+    assert _conc_store(tmp_path, [0] * 12).member_paid_concentration() == {"members": 12}
+
+
+def test_concentration_command_has_note(tmp_path, capsys):
+    path = _conc_store(tmp_path, [100] * 10).store_path
+    assert cli.main(["memberconc"], store=path) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["members"] == 10 and "not a statement about any real population" in out["note"]

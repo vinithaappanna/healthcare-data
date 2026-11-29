@@ -560,6 +560,26 @@ class Pipeline:
                         "low_volume": b["claims"] < min_claims})
         return sorted(out, key=lambda r: (-r["member_cost_share"], r["age_band"]))
 
+    def member_paid_concentration(self, top_share: float = 0.1, min_members: int = 10) -> dict:
+        """How concentrated paid dollars are across members: the share of paid
+        dollars held by the top `top_share` of members (at least one member),
+        plus a Gini coefficient over per-member paid totals. Denied claims pay
+        zero and are included in the member count. Returns {"members": n} only,
+        with no shares, below `min_members` or when nothing was paid. Synthetic
+        data: the pattern reflects the generator, not real populations."""
+        totals: dict[str, float] = {}
+        for row in self.load_store().values():
+            totals[row["member_id"]] = totals.get(row["member_id"], 0.0) + float(row["paid_amount"] or 0)
+        vals = sorted(totals.values(), reverse=True)
+        n, grand = len(vals), sum(vals)
+        if n < min_members or grand <= 0:
+            return {"members": n}
+        k = max(1, int(n * top_share))
+        asc = vals[::-1]
+        gini = sum((2 * (i + 1) - n - 1) * v for i, v in enumerate(asc)) / (n * grand)
+        return {"members": n, "top_members": k, "top_share_of_paid": round(sum(vals[:k]) / grand, 4),
+                "gini": round(gini, 4)}
+
     def plan_cost_sharing(self) -> list[dict]:
         """Per plan type, on non-denied claims: network discount (billed to
         allowed) and member cost share (allowed minus paid, as a share of

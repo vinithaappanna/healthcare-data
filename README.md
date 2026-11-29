@@ -42,6 +42,7 @@ python scripts/query.py reconcile         # do all views account for the store? 
 python scripts/query.py batches           # claims per ingest batch
 python scripts/query.py waterfall         # billed dollars split: denied, network discount, member share, plan paid
 python scripts/query.py costshare         # member cost share by plan and by age band (non-denied claims)
+python scripts/query.py memberconc       # share of paid dollars held by the top 10% of members, plus Gini
 python scripts/query.py stats             # billed percentiles + plan/age vs denial independence tests
 python scripts/query.py profile           # column profile: blanks, distinct values, numeric range
 python scripts/query.py denials           # denial categories and denied dollars by plan
