@@ -805,6 +805,30 @@ class Pipeline:
         return {"plans": len(cells), "claims": total, "chi2": round(stat, 3), "df": df,
                 "p_value": round(self.chi2_sf(stat, df), 4)}
 
+    def age_band_denial_independence(self) -> dict:
+        """Chi-square test of independence between age band and denied/not
+        denied, same method as plan_denial_independence. Age band is a synthetic
+        label and denial status is generated independently of it, so a small
+        p-value would flag a generator or data problem, not age-related
+        behavior. Returns {"bands": n} with no statistic when fewer than two
+        bands or no variation."""
+        cells: dict[str, list[int]] = {}
+        for r in self.load_store().values():
+            c = cells.setdefault(r["age_band"] or "Unknown", [0, 0])
+            c[0] += 1
+            c[1] += r["status"] == "denied"
+        total = sum(c[0] for c in cells.values())
+        denied = sum(c[1] for c in cells.values())
+        if len(cells) < 2 or denied in (0, total):
+            return {"bands": len(cells)}
+        stat = 0.0
+        for n, d in cells.values():
+            for obs, exp in ((d, n * denied / total), (n - d, n * (total - denied) / total)):
+                stat += (obs - exp) ** 2 / exp
+        df = len(cells) - 1
+        return {"bands": len(cells), "claims": total, "chi2": round(stat, 3), "df": df,
+                "p_value": round(self.chi2_sf(stat, df), 4)}
+
     def plan_per_member(self) -> list[dict]:
         """Per plan: distinct synthetic members seen, claims per member and
         paid dollars per member in the store (a rough per-member-cost view; a

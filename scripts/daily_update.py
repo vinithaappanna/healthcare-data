@@ -80,6 +80,7 @@ def main(root: Path | None = None, report_only: bool = False) -> int:
                                billed_out=pipe.billed_outliers(),
                                dispersion=pipe.member_claim_dispersion(),
                                independence=pipe.plan_denial_independence(),
+                               age_independence=pipe.age_band_denial_independence(),
                                status_ratios=pipe.status_payment_ratios(),
                                denial_cats=pipe.denial_categories(),
                                plan_denied_dollars=pipe.plan_denied_dollars(),

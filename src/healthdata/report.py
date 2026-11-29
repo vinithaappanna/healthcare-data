@@ -30,6 +30,7 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                     billed_out: list[dict] | None = None,
                     dispersion: dict | None = None,
                     independence: dict | None = None,
+                    age_independence: dict | None = None,
                     status_ratios: list[dict] | None = None,
                     denial_cats: list[dict] | None = None,
                     plan_denied_dollars: list[dict] | None = None,
@@ -169,6 +170,13 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                   f"Chi-square test of plan type against denied/not denied over {i['claims']} claims: "
                   f"chi2 = {i['chi2']}, df = {i['df']}, p = {i['p_value']}. Plan is a synthetic label drawn independently of "
                   "denial status, so a small p-value would point to a generator or data problem, not real plan behavior. "
+                  "A large p-value is the expected result and is not evidence of fairness or equal treatment."]
+    if age_independence and "chi2" in age_independence:
+        a = age_independence
+        lines += ["", "## Age band vs denial: independence test", "",
+                  f"Chi-square test of age band against denied/not denied over {a['claims']} claims: "
+                  f"chi2 = {a['chi2']}, df = {a['df']}, p = {a['p_value']}. Age band is a synthetic label and denial status "
+                  "is generated independently of it, so a small p-value would point to a generator or data problem. "
                   "A large p-value is the expected result and is not evidence of fairness or equal treatment."]
     if dispersion and "ratio" in dispersion:
         d = dispersion

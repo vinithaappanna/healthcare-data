@@ -210,3 +210,21 @@ def test_billed_percentiles_interpolate_skip_small_plans_and_render(tmp_path):
     assert Pipeline(tmp_path / "e.csv").billed_percentiles() == []
     md = report.render_markdown([], [], [], 100, percentiles=out)
     assert "| PPO | 100 | $50.50 | $90.10 | $99.01 |" in md
+
+
+def test_age_band_denial_independence_detects_dependence_and_renders(tmp_path):
+    from healthdata import report
+    pipe = Pipeline(tmp_path / "a.csv")
+    rows = []
+    for i in range(40):   # band 0-17 never denied, 60-74 always denied: strongly dependent
+        rows.append(make_valid(f"CLM-Y{i}", age_band="0-17"))
+        rows.append(make_valid(f"CLM-O{i}", age_band="60-74", status="denied", denial_reason="duplicate claim",
+                               allowed_amount=0, paid_amount=0))
+    pipe.ingest(rows)
+    out = pipe.age_band_denial_independence()
+    assert out["bands"] == 2 and out["df"] == 1 and out["chi2"] == 80.0 and out["p_value"] < 0.001
+    md = report.render_markdown([], [], [], 80, age_independence=out)
+    assert "## Age band vs denial: independence test" in md and "chi2 = 80.0" in md
+    one = Pipeline(tmp_path / "b.csv")
+    one.ingest([make_valid("CLM-Z1")])
+    assert one.age_band_denial_independence() == {"bands": 1}
