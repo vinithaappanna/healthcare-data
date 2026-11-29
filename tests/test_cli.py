@@ -196,3 +196,17 @@ def test_dollar_waterfall_splits_and_reconciles(tmp_path, capsys):
     assert "| Denied billed | $200.00 | 57.1% |" in md and "Unreconciled difference: $0.00." in md
     empty = Pipeline(tmp_path / "e.csv").dollar_waterfall()
     assert empty["billed"] == 0.0 and empty["shares"]["plan_paid"] == 0.0
+
+
+def test_billed_percentiles_interpolate_skip_small_plans_and_render(tmp_path):
+    from healthdata import report
+    pipe = Pipeline(tmp_path / "p.csv")
+    claims = [make_valid(f"CLM-{i}", billed_amount=float(i), allowed_amount=1, paid_amount=1) for i in range(1, 101)]
+    claims += [make_valid("CLM-S1", plan_type="EPO", billed_amount=5)]
+    pipe.ingest(claims)
+    out = pipe.billed_percentiles()
+    assert [r["plan"] for r in out] == ["PPO"]                       # EPO has 1 claim, skipped
+    assert (out[0]["claims"], out[0]["p50"], out[0]["p90"], out[0]["p99"]) == (100, 50.5, 90.1, 99.01)
+    assert Pipeline(tmp_path / "e.csv").billed_percentiles() == []
+    md = report.render_markdown([], [], [], 100, percentiles=out)
+    assert "| PPO | 100 | $50.50 | $90.10 | $99.01 |" in md

@@ -924,6 +924,28 @@ class Pipeline:
         return {"members": n, "mean_claims": round(mean, 3), "variance": round(var, 3),
                 "ratio": round(var / mean, 3)}
 
+    def billed_percentiles(self, min_claims: int = 20) -> list[dict]:
+        """Billed amount median, 90th and 99th percentile per plan (linear
+        interpolation), plans under min_claims skipped. Shows tail weight that
+        averages hide. Synthetic data; generator-shaped, not real charge patterns."""
+        by: dict[str, list[float]] = {}
+        for r in self.load_store().values():
+            by.setdefault(r["plan_type"] or "Unknown", []).append(float(r["billed_amount"] or 0))
+
+        def pct(v: list[float], q: float) -> float:
+            k = (len(v) - 1) * q
+            lo = int(k)
+            hi = min(lo + 1, len(v) - 1)
+            return v[lo] + (v[hi] - v[lo]) * (k - lo)
+        out = []
+        for plan, vals in by.items():
+            if len(vals) < min_claims:
+                continue
+            vals.sort()
+            out.append({"plan": plan, "claims": len(vals), "p50": round(pct(vals, 0.5), 2),
+                        "p90": round(pct(vals, 0.9), 2), "p99": round(pct(vals, 0.99), 2)})
+        return sorted(out, key=lambda r: (-r["p99"], r["plan"]))
+
     def plan_age_matrix(self, min_claims: int = 20) -> dict:
         """Average paid per claim for each plan x age band cell (all claims,
         denied count as 0). Cells under min_claims are None so thin cells are

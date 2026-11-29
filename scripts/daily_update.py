@@ -76,6 +76,7 @@ def main(root: Path | None = None, report_only: bool = False) -> int:
                                plan_perf=pipe.plan_performance(),
                                cost_sharing=pipe.plan_cost_sharing(),
                                waterfall=pipe.dollar_waterfall(),
+                               percentiles=pipe.billed_percentiles(),
                                billed_out=pipe.billed_outliers(),
                                dispersion=pipe.member_claim_dispersion(),
                                independence=pipe.plan_denial_independence(),

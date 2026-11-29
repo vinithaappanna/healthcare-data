@@ -26,6 +26,7 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                     trend: list[dict] | None = None,
                     cost_sharing: list[dict] | None = None,
                     waterfall: dict | None = None,
+                    percentiles: list[dict] | None = None,
                     billed_out: list[dict] | None = None,
                     dispersion: dict | None = None,
                     independence: dict | None = None,
@@ -155,6 +156,13 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
         lines.append(f"| Total billed | ${w['billed']:,.2f} | 100.0% |")
         lines.append(f"\nUnreconciled difference: ${w['unreconciled']:,.2f}.")
         lines += ["", "![Where billed dollars go](dollar_waterfall.png)"]
+    if percentiles:
+        lines += ["", "## Billed amount percentiles by plan", "",
+                  "Median, 90th and 99th percentile of billed amount (plans under 20 claims skipped). "
+                  "Synthetic, generator-shaped amounts, not real charge patterns.", "",
+                  "| Plan | Claims | Median | P90 | P99 |", "| --- | ---: | ---: | ---: | ---: |"]
+        for r in percentiles:
+            lines.append(f"| {r['plan']} | {r['claims']} | ${r['p50']:,.2f} | ${r['p90']:,.2f} | ${r['p99']:,.2f} |")
     if independence and "chi2" in independence:
         i = independence
         lines += ["", "## Plan vs denial: independence test", "",
