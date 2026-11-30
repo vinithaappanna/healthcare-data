@@ -353,6 +353,35 @@ class Pipeline:
                 "denial_rate": round(a["denied"] / a["claims"], 4)} for code, a in agg.items()]
         return sorted(out, key=lambda r: (-r["paid"], r["code"]))[:top]
 
+    def diagnosis_denial_intervals(self, min_claims: int = 30, z: float = 1.96) -> list[dict]:
+        """Denial rate per diagnosis code with a Wilson score interval, for
+        codes with at least `min_claims` claims. A code `differs_from_overall`
+        only when its interval excludes the overall rate. Because many codes are
+        tested at once, about 5% would show up by chance, so read a flag as a
+        prompt to look, not a finding. Synthetic data: denials are drawn at one
+        rate, so a flag here is expected noise."""
+        import math
+
+        agg: dict[str, list] = {}
+        for r in self.load_store().values():
+            c = agg.setdefault(r["diagnosis_code"] or "Unknown", [0, 0])
+            c[0] += 1
+            c[1] += r["status"] == "denied"
+        total_n = sum(n for n, _ in agg.values())
+        overall = sum(d for _, d in agg.values()) / total_n if total_n else 0.0
+        out = []
+        for code, (n, d) in agg.items():
+            if n < min_claims:
+                continue
+            p = d / n
+            denom = 1 + z * z / n
+            centre = (p + z * z / (2 * n)) / denom
+            half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denom
+            lo, hi = max(0.0, centre - half), min(1.0, centre + half)
+            out.append({"code": code, "claims": n, "denial_rate": round(p, 4), "low": round(lo, 4),
+                        "high": round(hi, 4), "differs_from_overall": not (lo <= overall <= hi)})
+        return sorted(out, key=lambda r: (-r["claims"], r["code"]))
+
     def diagnosis_procedure_pairs(self, min_claims: int = 10, top: int = 6) -> list[dict]:
         """Most frequent diagnosis/procedure pairs with at least min_claims
         claims: claim count, denial rate and total paid. Pairs come from

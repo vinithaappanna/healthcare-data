@@ -319,3 +319,25 @@ def test_ratespread_command_has_note(tmp_path, capsys):
     assert cli.main(["ratespread"], store=path) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["procedures"] == [] and "not negotiated prices" in out["note"]
+
+
+def test_diagnosis_denial_intervals_wilson_and_min_claims(tmp_path):
+    pipe = Pipeline(tmp_path / "dx.csv")
+    rows = [make_valid(f"CLM-A{i}", diagnosis_code="I10") for i in range(40)]
+    rows += [make_valid(f"CLM-B{i}", diagnosis_code="E11.9", billed_amount=200, allowed_amount=0, paid_amount=0,
+                        status="denied", denial_reason="duplicate claim") for i in range(40)]
+    rows += [make_valid(f"CLM-C{i}", diagnosis_code="J45.909") for i in range(5)]
+    pipe.ingest(rows)
+    out = {r["code"]: r for r in pipe.diagnosis_denial_intervals(min_claims=30)}
+    assert set(out) == {"I10", "E11.9"}                                   # 5-claim code dropped
+    assert out["E11.9"]["denial_rate"] == 1.0 and out["I10"]["denial_rate"] == 0.0
+    assert 0.9 < out["E11.9"]["low"] < 1.0 and out["E11.9"]["high"] == 1.0 and out["E11.9"]["differs_from_overall"]
+    assert out["I10"]["low"] == 0.0 and 0 < out["I10"]["high"] < 0.1
+
+
+def test_dxintervals_command_has_note(tmp_path, capsys):
+    path = tmp_path / "dx2.csv"
+    Pipeline(path).ingest([make_valid("CLM-1")])
+    assert cli.main(["dxintervals"], store=path) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["diagnoses"] == [] and "prompt to look" in out["note"]

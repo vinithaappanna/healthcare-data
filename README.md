@@ -45,6 +45,7 @@ python scripts/query.py costshare         # member cost share by plan and by age
 python scripts/query.py memberconc       # share of paid dollars held by the top 10% of members, plus Gini
 python scripts/query.py weekday          # denial rate by service weekday (synthetic, no weekday effect modeled)
 python scripts/query.py ratespread        # allowed-amount spread across plans per procedure (synthetic noise, not contract rates)
+python scripts/query.py dxintervals        # denial rate with 95% interval per diagnosis code (multiple-comparison caveat)
 python scripts/query.py stats             # billed percentiles + plan/age vs denial independence tests
 python scripts/query.py profile           # column profile: blanks, distinct values, numeric range
 python scripts/query.py denials           # denial categories and denied dollars by plan
