@@ -363,3 +363,23 @@ def test_pam_command_has_not_pmpm_note(tmp_path, capsys):
     Pipeline(path).ingest([make_valid("CLM-1")])
     assert cli.main(["pam"], store=path) == 0
     assert "not true PMPM" in json.loads(capsys.readouterr().out)["note"]
+
+
+def test_denied_dollars_pareto_shares_cumulative_and_ties(tmp_path):
+    pipe = Pipeline(tmp_path / "par.csv")
+    den = lambda i, code, amt: make_valid(f"CLM-D{i}", procedure_code=code, billed_amount=amt, allowed_amount=0,
+                                          paid_amount=0, status="denied", denial_reason="duplicate claim")
+    pipe.ingest([den(1, "99213", 300), den(2, "99213", 100), den(3, "80053", 400), den(4, "71046", 200),
+                 make_valid("CLM-OK", procedure_code="99214", billed_amount=9999, allowed_amount=800, paid_amount=700)])
+    out = pipe.denied_dollars_pareto(top=2)
+    assert out["codes_with_denials"] == 3 and out["denied_billed_total"] == 1000.0
+    assert [r["code"] for r in out["top"]] == ["80053", "99213"]          # 400 vs 400 tie: lower code first
+    assert out["top"][0]["share"] == 0.4 and out["top"][1]["cumulative_share"] == 0.8
+
+
+def test_pareto_empty_and_command(tmp_path, capsys):
+    path = tmp_path / "par2.csv"
+    Pipeline(path).ingest([make_valid("CLM-1")])
+    assert Pipeline(path).denied_dollars_pareto() == {"codes_with_denials": 0, "denied_billed_total": 0.0, "top": []}
+    assert cli.main(["pareto"], store=path) == 0
+    assert "not money lost" in json.loads(capsys.readouterr().out)["note"]

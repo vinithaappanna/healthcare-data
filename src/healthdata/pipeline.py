@@ -1024,6 +1024,27 @@ class Pipeline:
                                        for c, n in procs]})
         return out
 
+    def denied_dollars_pareto(self, top: int = 5) -> dict:
+        """Which procedure codes hold the most denied billed dollars: the top
+        `top` codes with their denied dollars, share of all denied dollars and a
+        running cumulative share, plus the number of codes with any denial.
+        Billed dollars on denied claims are charges, not money lost. Ties break
+        by code. Returns zero totals and no rows when nothing was denied.
+        Synthetic data, so the ranking reflects the generator."""
+        by: dict[str, float] = {}
+        for r in self.load_store().values():
+            if r["status"] == "denied":
+                code = r["procedure_code"] or "Unknown"
+                by[code] = by.get(code, 0.0) + float(r["billed_amount"] or 0)
+        total = sum(by.values())
+        ranked = sorted(by.items(), key=lambda kv: (-kv[1], kv[0]))[:top]
+        rows, cum = [], 0.0
+        for code, d in ranked:
+            cum += d
+            rows.append({"code": code, "denied_billed": round(d, 2), "share": round(d / total, 4),
+                         "cumulative_share": round(cum / total, 4)})
+        return {"codes_with_denials": len(by), "denied_billed_total": round(total, 2), "top": rows}
+
     def procedure_summary(self, top: int = 5) -> list[dict]:
         """Top procedure codes by total paid, with claim count, average billed
         and denial rate. Illustrative synthetic metrics."""
