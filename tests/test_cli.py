@@ -299,3 +299,23 @@ def test_weekday_command_has_note(tmp_path, capsys):
     assert cli.main(["weekday"], store=path) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["by_weekday"][0]["weekday"] == "Monday" and "no weekday effect" in out["note"]
+
+
+def test_allowed_variation_by_procedure_spread_and_guards(tmp_path):
+    pipe = Pipeline(tmp_path / "r.csv")
+    rows = [make_valid(f"CLM-R{i}", procedure_code="99213", plan_type="PPO", billed_amount=300, allowed_amount=100, paid_amount=80) for i in range(3)]
+    rows += [make_valid(f"CLM-H{i}", procedure_code="99213", plan_type="HMO", billed_amount=300, allowed_amount=150, paid_amount=120) for i in range(3)]
+    rows += [make_valid(f"CLM-S{i}", procedure_code="99214", plan_type="PPO", billed_amount=300, allowed_amount=100, paid_amount=80) for i in range(3)]
+    pipe.ingest(rows)
+    out = pipe.allowed_variation_by_procedure(min_claims=3)
+    assert len(out) == 1 and out[0]["procedure_code"] == "99213"           # 99214 has one plan only
+    assert out[0]["plan_means"] == {"HMO": 150.0, "PPO": 100.0} and out[0]["spread_pct"] == 50.0
+    assert pipe.allowed_variation_by_procedure(min_claims=4) == []         # plans below the minimum are dropped
+
+
+def test_ratespread_command_has_note(tmp_path, capsys):
+    path = tmp_path / "r2.csv"
+    Pipeline(path).ingest([make_valid("CLM-X1")])
+    assert cli.main(["ratespread"], store=path) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["procedures"] == [] and "not negotiated prices" in out["note"]

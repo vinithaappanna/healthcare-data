@@ -600,6 +600,31 @@ class Pipeline:
                  "denial_rate": round(d / c, 4) if c else 0.0, "low_volume": c < min_claims}
                 for i, (c, d) in enumerate(counts) if c]
 
+    def allowed_variation_by_procedure(self, min_claims: int = 10, top: int = 6) -> list[dict]:
+        """Per procedure code, the mean allowed amount on non-denied claims in
+        each plan with at least `min_claims` claims, and the spread between the
+        highest and lowest plan mean as a share of the lowest. Only procedures
+        with two or more qualifying plans are returned, widest spread first
+        (ties by code). Synthetic: the generator has no plan-specific contract
+        rates, so spreads show sampling noise and mix, not negotiated prices."""
+        groups: dict[str, dict[str, list[float]]] = {}
+        for r in self.load_store().values():
+            if r["status"] == "denied":
+                continue
+            groups.setdefault(r["procedure_code"], {}).setdefault(r["plan_type"], []).append(float(r["allowed_amount"] or 0))
+        out = []
+        for code, plans in groups.items():
+            means = {pl: sum(v) / len(v) for pl, v in plans.items() if len(v) >= min_claims}
+            if len(means) < 2:
+                continue
+            lo, hi = min(means.values()), max(means.values())
+            if lo <= 0:
+                continue
+            out.append({"procedure_code": code,
+                        "plan_means": {k: round(v, 2) for k, v in sorted(means.items())},
+                        "spread_pct": round((hi - lo) / lo * 100, 1)})
+        return sorted(out, key=lambda r: (-r["spread_pct"], r["procedure_code"]))[:top]
+
     def plan_cost_sharing(self) -> list[dict]:
         """Per plan type, on non-denied claims: network discount (billed to
         allowed) and member cost share (allowed minus paid, as a share of
