@@ -341,3 +341,25 @@ def test_dxintervals_command_has_note(tmp_path, capsys):
     assert cli.main(["dxintervals"], store=path) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["diagnoses"] == [] and "prompt to look" in out["note"]
+
+
+def test_paid_per_active_member_by_month_math_and_guards(tmp_path):
+    pipe = Pipeline(tmp_path / "pam.csv")
+    pipe.ingest([
+        make_valid("CLM-P1", member_id="MBR-0001", service_date="2026-10-03", paid_amount=60),
+        make_valid("CLM-P2", member_id="MBR-0001", service_date="2026-10-20", paid_amount=40),
+        make_valid("CLM-P3", member_id="MBR-0002", service_date="2026-10-21", paid_amount=20),
+        make_valid("CLM-P4", member_id="MBR-0002", service_date="2026-09-01", paid_amount=30),
+    ])
+    out = pipe.paid_per_active_member_by_month(min_members=2)
+    assert [r["month"] for r in out] == ["2026-09", "2026-10"]
+    oct_ = out[1]
+    assert oct_["active_members"] == 2 and oct_["claims"] == 3 and oct_["paid"] == 120.0
+    assert oct_["paid_per_active_member"] == 60.0 and oct_["low_volume"] is False and out[0]["low_volume"] is True
+
+
+def test_pam_command_has_not_pmpm_note(tmp_path, capsys):
+    path = tmp_path / "pam2.csv"
+    Pipeline(path).ingest([make_valid("CLM-1")])
+    assert cli.main(["pam"], store=path) == 0
+    assert "not true PMPM" in json.loads(capsys.readouterr().out)["note"]

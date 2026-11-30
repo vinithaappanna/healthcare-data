@@ -654,6 +654,26 @@ class Pipeline:
                         "spread_pct": round((hi - lo) / lo * 100, 1)})
         return sorted(out, key=lambda r: (-r["spread_pct"], r["procedure_code"]))[:top]
 
+    def paid_per_active_member_by_month(self, min_members: int = 20) -> list[dict]:
+        """Paid dollars per member with at least one claim that service month
+        (a utilization-side stand-in for PMPM: true PMPM needs enrollment, which
+        this store does not have). Months with fewer than `min_members` active
+        members are flagged `low_volume`. Months sort ascending; rows without a
+        parseable service date are skipped. Synthetic data."""
+        months: dict[str, dict] = {}
+        for r in self.load_store().values():
+            m = (r.get("service_date") or "")[:7]
+            if len(m) != 7 or m[4] != "-":
+                continue
+            a = months.setdefault(m, {"members": set(), "paid": 0.0, "claims": 0})
+            a["members"].add(r["member_id"])
+            a["paid"] += float(r["paid_amount"] or 0)
+            a["claims"] += 1
+        return [{"month": m, "active_members": len(a["members"]), "claims": a["claims"],
+                 "paid": round(a["paid"], 2), "paid_per_active_member": round(a["paid"] / len(a["members"]), 2),
+                 "low_volume": len(a["members"]) < min_members}
+                for m, a in sorted(months.items())]
+
     def plan_cost_sharing(self) -> list[dict]:
         """Per plan type, on non-denied claims: network discount (billed to
         allowed) and member cost share (allowed minus paid, as a share of
