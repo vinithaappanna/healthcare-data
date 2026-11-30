@@ -580,6 +580,26 @@ class Pipeline:
         return {"members": n, "top_members": k, "top_share_of_paid": round(sum(vals[:k]) / grand, 4),
                 "gini": round(gini, 4)}
 
+    def denials_by_weekday(self, min_claims: int = 30) -> list[dict]:
+        """Claims, denials and denial rate by service-date weekday (Monday
+        first). Weekdays under `min_claims` are listed but flagged `low_volume`.
+        Rows with an unparseable service date are skipped. Synthetic data: the
+        generator does not model weekday effects, so differences here are noise
+        unless they are large relative to the volume."""
+        import datetime as _dt
+        names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+        counts = [[0, 0] for _ in names]
+        for row in self.load_store().values():
+            try:
+                wd = _dt.date.fromisoformat(row["service_date"]).weekday()
+            except (ValueError, TypeError):
+                continue
+            counts[wd][0] += 1
+            counts[wd][1] += row["status"] == "denied"
+        return [{"weekday": names[i], "claims": c, "denied": d,
+                 "denial_rate": round(d / c, 4) if c else 0.0, "low_volume": c < min_claims}
+                for i, (c, d) in enumerate(counts) if c]
+
     def plan_cost_sharing(self) -> list[dict]:
         """Per plan type, on non-denied claims: network discount (billed to
         allowed) and member cost share (allowed minus paid, as a share of

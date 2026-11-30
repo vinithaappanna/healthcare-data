@@ -276,3 +276,26 @@ def test_concentration_command_has_note(tmp_path, capsys):
     assert cli.main(["memberconc"], store=path) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["members"] == 10 and "not a statement about any real population" in out["note"]
+
+
+def test_denials_by_weekday_counts_and_low_volume(tmp_path):
+    path = tmp_path / "w.csv"
+    pipe = Pipeline(path)
+    pipe.ingest([
+        make_valid("CLM-W1", service_date="2026-11-02"),                       # Monday
+        make_valid("CLM-W2", service_date="2026-11-09", billed_amount=200, allowed_amount=0, paid_amount=0,
+                   status="denied", denial_reason="duplicate claim"),           # Monday
+        make_valid("CLM-W3", service_date="2026-11-07"),                       # Saturday
+    ])
+    rows = {r["weekday"]: r for r in pipe.denials_by_weekday(min_claims=2)}
+    assert list(rows) == ["Monday", "Saturday"]                                # Monday first, empty days omitted
+    assert rows["Monday"]["claims"] == 2 and rows["Monday"]["denied"] == 1 and rows["Monday"]["denial_rate"] == 0.5
+    assert rows["Monday"]["low_volume"] is False and rows["Saturday"]["low_volume"] is True
+
+
+def test_weekday_command_has_note(tmp_path, capsys):
+    path = tmp_path / "w2.csv"
+    Pipeline(path).ingest([make_valid("CLM-W1", service_date="2026-11-02")])
+    assert cli.main(["weekday"], store=path) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["by_weekday"][0]["weekday"] == "Monday" and "no weekday effect" in out["note"]
