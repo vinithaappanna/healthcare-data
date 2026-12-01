@@ -1,8 +1,8 @@
 # Healthcare Data - claims pipeline report
 
-Generated 2026-12-01 08:07 UTC. All data is synthetic - no real member, patient or plan information.
+Generated 2026-12-01 13:07 UTC. All data is synthetic - no real member, patient or plan information.
 
-**8120 claims** in store. Billed $19,895,330, paid $11,284,748, denied 1088 overall.
+**8180 claims** in store. Billed $20,119,427, paid $11,416,289, denied 1091 overall.
 
 ## Monthly financials
 
@@ -20,10 +20,10 @@ Monthly counts here are shaped by the synthetic generator (daily batches spread 
 | 2026-06 | 46 | $186,994 | $150,110 | $122,054 | 15.2% |
 | 2026-07 | 47 | $107,464 | $88,764 | $71,460 | 8.5% |
 | 2026-08 | 646 | $1,663,812 | $1,276,210 | $941,182 | 11.9% |
-| 2026-09 | 2607 | $6,115,524 | $4,707,168 | $3,585,847 | 13.3% |
-| 2026-10 | 2589 | $6,147,132 | $4,644,732 | $3,329,410 | 14.4% |
-| 2026-11 | 1923 | $5,048,514 | $3,887,983 | $2,838,580 | 13.3% |
-| 2026-12 | 1 | $18,838 | $15,087 | $11,365 | 0.0% |
+| 2026-09 | 2626 | $6,158,551 | $4,738,452 | $3,613,422 | 13.2% |
+| 2026-10 | 2609 | $6,232,267 | $4,717,587 | $3,383,382 | 14.4% |
+| 2026-11 | 1943 | $5,144,383 | $3,949,289 | $2,888,536 | 13.2% |
+| 2026-12 | 2 | $18,904 | $15,131 | $11,403 | 0.0% |
 
 ## Service-date distribution
 
@@ -40,11 +40,11 @@ Share of stored claims per service month. Generator-shaped: new batches spread d
 | 2026-05 | 43 | 0.5% |
 | 2026-06 | 46 | 0.6% |
 | 2026-07 | 47 | 0.6% |
-| 2026-08 | 646 | 8.0% |
-| 2026-09 (largest) | 2607 | 32.1% |
-| 2026-10 | 2589 | 31.9% |
-| 2026-11 | 1923 | 23.7% |
-| 2026-12 | 1 | 0.0% |
+| 2026-08 | 646 | 7.9% |
+| 2026-09 (largest) | 2626 | 32.1% |
+| 2026-10 | 2609 | 31.9% |
+| 2026-11 | 1943 | 23.8% |
+| 2026-12 | 2 | 0.0% |
 
 ## Top diagnoses by paid amount
 
@@ -52,12 +52,12 @@ Illustrative code list, not authoritative coding; synthetic data.
 
 | Diagnosis | Description | Claims | Avg billed | Paid | Denial rate |
 | --- | --- | ---: | ---: | ---: | ---: |
-| I10 | Essential hypertension | 1426 | $2,525 | $2,064,383 | 12.5% |
-| Z00.00 | General adult medical exam | 1052 | $3,042 | $1,885,185 | 13.9% |
-| R51 | Headache | 1446 | $2,447 | $1,883,590 | 13.6% |
-| J06.9 | Acute upper respiratory infection | 1422 | $2,365 | $1,881,832 | 14.1% |
-| M54.5 | Low back pain | 1400 | $2,175 | $1,794,736 | 13.1% |
-| E11.9 | Type 2 diabetes without complications | 1374 | $2,292 | $1,775,022 | 13.4% |
+| I10 | Essential hypertension | 1436 | $2,572 | $2,112,390 | 12.5% |
+| R51 | Headache | 1456 | $2,455 | $1,904,117 | 13.5% |
+| Z00.00 | General adult medical exam | 1059 | $3,042 | $1,899,745 | 13.8% |
+| J06.9 | Acute upper respiratory infection | 1434 | $2,349 | $1,885,385 | 14.0% |
+| M54.5 | Low back pain | 1416 | $2,197 | $1,838,648 | 13.1% |
+| E11.9 | Type 2 diabetes without complications | 1379 | $2,284 | $1,776,004 | 13.3% |
 
 ## Most common diagnosis/procedure pairs
 
@@ -65,20 +65,20 @@ Pairs come from independent synthetic draws: this shows the generator's mix, not
 
 | Diagnosis | Procedure | Claims | Denial rate | Paid |
 | --- | --- | ---: | ---: | ---: |
-| J06.9 | 93000 | 175 | 13.1% | $10,114 |
-| R51 | 80053 | 173 | 12.1% | $7,978 |
-| R51 | 93000 | 173 | 9.8% | $10,144 |
-| R51 | 43239 | 163 | 17.2% | $186,020 |
+| J06.9 | 93000 | 176 | 13.1% | $10,152 |
+| R51 | 80053 | 174 | 12.1% | $8,041 |
+| R51 | 93000 | 174 | 9.8% | $10,176 |
+| R51 | 43239 | 164 | 17.1% | $187,818 |
 | M54.5 | 80053 | 160 | 11.9% | $7,119 |
-| J06.9 | 99213 | 158 | 11.4% | $11,018 |
+| M54.5 | 85025 | 160 | 14.4% | $4,910 |
 
 ## Claim status breakdown
 
 | Status | Claims | Share | Billed | Paid |
 | --- | ---: | ---: | ---: | ---: |
-| paid | 6244 | 76.9% | $15,091,705 | $9,926,840 |
-| adjusted | 788 | 9.7% | $2,118,156 | $1,357,908 |
-| denied | 1088 | 13.4% | $2,685,469 | $0 |
+| paid | 6290 | 76.9% | $15,230,039 | $10,012,707 |
+| adjusted | 798 | 9.8% | $2,184,687 | $1,403,582 |
+| denied | 1092 | 13.4% | $2,704,700 | $0 |
 
 ## Leading denial reason by month
 
@@ -87,33 +87,33 @@ Months with fewer than 10 denials are omitted. Most synthetic claims fall in the
 | Month | Denials | Leading reason | Share of denials |
 | --- | ---: | --- | ---: |
 | 2026-08 | 77 | timely filing exceeded | 28.6% |
-| 2026-09 | 346 | missing prior authorization | 27.2% |
-| 2026-10 | 374 | missing prior authorization | 28.1% |
-| 2026-11 | 256 | timely filing exceeded | 25.0% |
+| 2026-09 | 348 | missing prior authorization | 27.3% |
+| 2026-10 | 375 | missing prior authorization | 28.0% |
+| 2026-11 | 257 | timely filing exceeded | 24.9% |
 
 ## Denial reasons
 
-- missing prior authorization (262)
+- missing prior authorization (263)
 - not medically necessary (253)
-- out-of-network provider (249)
+- out-of-network provider (250)
 - timely filing exceeded (249)
-- duplicate claim (75)
+- duplicate claim (77)
 
 ## Plan mix
 
-- EPO: 2073
-- HMO: 2030
-- HDHP: 2015
-- PPO: 2002
+- EPO: 2088
+- HMO: 2050
+- HDHP: 2028
+- PPO: 2014
 
 ## Plan performance
 
 | Plan | Claims | Denial rate | Paid / billed |
 | --- | ---: | ---: | ---: |
-| EPO | 2073 | 14.0% | 54.2% |
-| HMO | 2030 | 13.5% | 56.9% |
-| HDHP | 2015 | 13.2% | 60.0% |
-| PPO | 2002 | 12.8% | 55.4% |
+| EPO | 2088 | 13.9% | 54.3% |
+| HMO | 2050 | 13.4% | 56.9% |
+| HDHP | 2028 | 13.2% | 60.0% |
+| PPO | 2014 | 12.8% | 55.4% |
 
 ![Denial rate by plan type](plan_denial_rates.png)
 
@@ -123,10 +123,10 @@ Network discount = 1 - allowed/billed. Member cost share = (allowed - paid)/allo
 
 | Plan | Claims | Network discount | Member cost share |
 | --- | ---: | ---: | ---: |
-| PPO | 1745 | 22.8% | 15.9% |
-| EPO | 1783 | 23.9% | 15.3% |
-| HMO | 1756 | 22.9% | 14.9% |
-| HDHP | 1748 | 21.7% | 14.5% |
+| PPO | 1756 | 22.8% | 15.8% |
+| EPO | 1797 | 23.9% | 15.3% |
+| HMO | 1775 | 22.7% | 15.2% |
+| HDHP | 1760 | 21.7% | 14.5% |
 
 ## Where billed dollars go
 
@@ -134,11 +134,11 @@ Denied claims count whole as denied billed. On non-denied claims, billed splits 
 
 | Component | Dollars | Share of billed |
 | --- | ---: | ---: |
-| Denied billed | $2,685,469.00 | 13.5% |
-| Network discount | $3,915,817.26 | 19.7% |
-| Member share | $2,009,295.71 | 10.1% |
-| Plan paid | $11,284,748.28 | 56.7% |
-| Total billed | $19,895,330.25 | 100.0% |
+| Denied billed | $2,704,700.27 | 13.4% |
+| Network discount | $3,955,442.01 | 19.7% |
+| Member share | $2,042,995.48 | 10.2% |
+| Plan paid | $11,416,288.89 | 56.7% |
+| Total billed | $20,119,426.65 | 100.0% |
 
 Unreconciled difference: $0.00.
 
@@ -150,22 +150,22 @@ Median, 90th and 99th percentile of billed amount (plans under 20 claims skipped
 
 | Plan | Claims | Median | P90 | P99 |
 | --- | ---: | ---: | ---: | ---: |
-| PPO | 2002 | $151.17 | $2,571.35 | $32,674.14 |
-| HDHP | 2015 | $149.48 | $2,830.71 | $32,653.53 |
-| HMO | 2030 | $148.19 | $2,565.83 | $31,760.57 |
-| EPO | 2073 | $144.92 | $2,523.62 | $31,189.58 |
+| HDHP | 2028 | $149.13 | $2,828.45 | $32,688.10 |
+| PPO | 2014 | $151.05 | $2,544.65 | $32,671.86 |
+| HMO | 2050 | $148.52 | $2,587.52 | $31,749.89 |
+| EPO | 2088 | $145.12 | $2,528.49 | $31,252.12 |
 
 ## Plan vs denial: independence test
 
-Chi-square test of plan type against denied/not denied over 8120 claims: chi2 = 1.223, df = 3, p = 0.7476. Plan is a synthetic label drawn independently of denial status, so a small p-value would point to a generator or data problem, not real plan behavior. A large p-value is the expected result and is not evidence of fairness or equal treatment.
+Chi-square test of plan type against denied/not denied over 8180 claims: chi2 = 1.168, df = 3, p = 0.7607. Plan is a synthetic label drawn independently of denial status, so a small p-value would point to a generator or data problem, not real plan behavior. A large p-value is the expected result and is not evidence of fairness or equal treatment.
 
 ## Age band vs denial: independence test
 
-Chi-square test of age band against denied/not denied over 8120 claims: chi2 = 9.127, df = 5, p = 0.1041. Age band is a synthetic label and denial status is generated independently of it, so a small p-value would point to a generator or data problem. A large p-value is the expected result and is not evidence of fairness or equal treatment.
+Chi-square test of age band against denied/not denied over 8180 claims: chi2 = 9.421, df = 5, p = 0.0934. Age band is a synthetic label and denial status is generated independently of it, so a small p-value would point to a generator or data problem. A large p-value is the expected result and is not evidence of fairness or equal treatment.
 
 ## Claims per member: dispersion
 
-Across 1962 members with claims: mean 4.139, variance 3.95, variance-to-mean ratio 0.954. A ratio near 1 matches random assignment; well above 1 would mean claims cluster on a few members. The generator assigns members at random, so about 1 is expected. No enrollment data, so zero-claim members are invisible and this is indicative only.
+Across 1962 members with claims: mean 4.169, variance 3.98, variance-to-mean ratio 0.954. A ratio near 1 matches random assignment; well above 1 would mean claims cluster on a few members. The generator assigns members at random, so about 1 is expected. No enrollment data, so zero-claim members are invisible and this is indicative only.
 
 ## Highest billed amounts relative to procedure median
 
@@ -173,11 +173,11 @@ Review-queue template: claims furthest above their procedure's median billed amo
 
 | Claim | Procedure | Billed ($) | Procedure median ($) | Ratio |
 | --- | --- | ---: | ---: | ---: |
-| CLM-61120-B11-000031 | 80053 | 119.76 | 77.95 | 1.54x |
-| CLM-61125-B09-000034 | 80053 | 119.92 | 77.95 | 1.54x |
-| CLM-00007-000110 | 80053 | 119.06 | 77.95 | 1.53x |
-| CLM-61120-B08-000041 | 80053 | 119.15 | 77.95 | 1.53x |
-| CLM-61120-B09-000001 | 80053 | 119.59 | 77.95 | 1.53x |
+| CLM-61120-B11-000031 | 80053 | 119.76 | 77.97 | 1.54x |
+| CLM-61125-B09-000034 | 80053 | 119.92 | 77.97 | 1.54x |
+| CLM-00007-000110 | 80053 | 119.06 | 77.97 | 1.53x |
+| CLM-61120-B08-000041 | 80053 | 119.15 | 77.97 | 1.53x |
+| CLM-61120-B09-000001 | 80053 | 119.59 | 77.97 | 1.53x |
 
 ## Denied dollars by plan
 
@@ -185,10 +185,10 @@ Denial rate counts claims; denied-dollar share is billed dollars on denied claim
 
 | Plan | Claims | Denial rate | Denied billed ($) | Denied-dollar share |
 | --- | ---: | ---: | ---: | ---: |
-| PPO | 2002 | 12.8% | 752,049.97 | 14.8% |
-| EPO | 2073 | 14.0% | 749,635.87 | 15.9% |
-| HMO | 2030 | 13.5% | 603,851.19 | 13.3% |
-| HDHP | 2015 | 13.2% | 579,931.97 | 10.4% |
+| PPO | 2014 | 12.8% | 752,256.72 | 14.8% |
+| EPO | 2088 | 13.9% | 749,845.92 | 15.8% |
+| HMO | 2050 | 13.4% | 622,557.82 | 13.3% |
+| HDHP | 2028 | 13.2% | 580,039.81 | 10.3% |
 
 ## Denials by broad category
 
@@ -196,10 +196,10 @@ Denial reasons grouped with a simplified teaching taxonomy (not an industry stan
 
 | Category | Denied claims | Share | Billed ($) |
 | --- | ---: | ---: | ---: |
-| administrative process | 511 | 47.0% | 1,346,784.31 |
+| administrative process | 512 | 46.9% | 1,346,892.15 |
 | clinical review | 253 | 23.2% | 615,735.85 |
-| network / coverage | 249 | 22.9% | 571,363.37 |
-| billing error | 75 | 6.9% | 151,585.47 |
+| network / coverage | 250 | 22.9% | 571,573.42 |
+| billing error | 77 | 7.0% | 170,498.85 |
 
 ![Denials by broad category](denial_categories.png)
 
@@ -209,9 +209,9 @@ Mean claim-level paid/allowed and allowed/billed among claims with a positive al
 
 | Status | Claims | Priced | Paid/allowed | Allowed/billed |
 | --- | ---: | ---: | ---: | ---: |
-| paid | 6244 | 6244 | 84.9% | 77.5% |
-| adjusted | 788 | 788 | 84.6% | 78.0% |
-| denied | 1088 | 1014 | 0.0% | 77.3% |
+| paid | 6290 | 6290 | 84.9% | 77.5% |
+| adjusted | 798 | 798 | 84.6% | 78.0% |
+| denied | 1092 | 1016 | 0.0% | 77.3% |
 
 ## Denial-rate outliers (plan x month)
 
@@ -225,18 +225,18 @@ Billed amount on denied claims. A reason with few claims can still carry a large
 
 | Reason | Claims | Billed | Share | Avg billed |
 | --- | ---: | ---: | ---: | ---: |
-| missing prior authorization | 262 | $697,222 | 26.0% | $2,661 |
-| timely filing exceeded | 249 | $649,563 | 24.2% | $2,609 |
-| not medically necessary | 253 | $615,736 | 22.9% | $2,434 |
-| out-of-network provider | 249 | $571,363 | 21.3% | $2,295 |
-| duplicate claim | 75 | $151,585 | 5.6% | $2,021 |
+| missing prior authorization | 263 | $697,330 | 25.8% | $2,651 |
+| timely filing exceeded | 249 | $649,563 | 24.0% | $2,609 |
+| not medically necessary | 253 | $615,736 | 22.8% | $2,434 |
+| out-of-network provider | 250 | $571,573 | 21.1% | $2,286 |
+| duplicate claim | 77 | $170,499 | 6.3% | $2,214 |
 
 ## Duplicate-claim leakage screen
 
 In each same member/procedure/date group the first claim is the original. A review queue, not proof: repeat services can be legitimate. In this synthetic data older repeats are chance collisions of random fields (mostly paid), while newer batches add deliberate repeats, most denied as duplicate and some paid. Illustrative, not real payment-integrity rates.
 
-- Groups with repeats: 194 (204 later claims)
-- Later claims denied as duplicate: 75
+- Groups with repeats: 196 (206 later claims)
+- Later claims denied as duplicate: 77
 - Later claims still paid: 117 ($219,496 to review)
 - Claims denied as duplicate with no matching original: 0
 
@@ -246,10 +246,10 @@ How many claims each synthetic member has, and where paid dollars sit. Members w
 
 | Claims per member | Members | % of members | Paid | % of paid |
 | --- | ---: | ---: | ---: | ---: |
-| 1 claim | 152 | 7.8% | $200,546 | 1.8% |
-| 2 claims | 289 | 14.7% | $597,227 | 5.3% |
-| 3 claims | 371 | 18.9% | $1,445,038 | 12.8% |
-| 4+ claims | 1150 | 58.6% | $9,041,936 | 80.1% |
+| 1 claim | 148 | 7.5% | $198,878 | 1.7% |
+| 2 claims | 285 | 14.5% | $616,155 | 5.4% |
+| 3 claims | 366 | 18.6% | $1,406,597 | 12.3% |
+| 4+ claims | 1163 | 59.3% | $9,194,659 | 80.5% |
 
 ## Claims by billed-amount band
 
@@ -259,10 +259,10 @@ Share of claims versus share of paid dollars. Band edges are illustrative; synth
 
 | Billed band | Claims | % of claims | Paid | % of paid | Denial rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| under $100 | 2386 | 29.4% | $92,827 | 0.8% | 13.2% |
-| $100-$999 | 3774 | 46.5% | $684,025 | 6.1% | 13.4% |
-| $1,000-$9,999 | 1306 | 16.1% | $1,308,379 | 11.6% | 13.8% |
-| $10,000+ | 654 | 8.1% | $9,199,518 | 81.5% | 13.5% |
+| under $100 | 2400 | 29.3% | $93,388 | 0.8% | 13.1% |
+| $100-$999 | 3806 | 46.5% | $692,617 | 6.1% | 13.4% |
+| $1,000-$9,999 | 1312 | 16.0% | $1,316,168 | 11.5% | 13.7% |
+| $10,000+ | 662 | 8.1% | $9,314,116 | 81.6% | 13.4% |
 
 ## Aggregate reconciliation
 
@@ -270,14 +270,14 @@ Every view accounts for the whole store.
 
 | Check | View | Store | Match |
 | --- | ---: | ---: | :---: |
-| claims: monthly view | 8,120 | 8,120 | yes |
-| claims: plan mix | 8,120 | 8,120 | yes |
-| claims: plan performance | 8,120 | 8,120 | yes |
-| claims: age bands | 8,120 | 8,120 | yes |
-| claims: cost per member | 8,120 | 8,120 | yes |
-| paid $: monthly view | 11,284,748.28 | 11,284,748.28 | yes |
-| paid $: age bands | 11,284,756.78 | 11,284,748.28 | yes |
-| denied claims: reasons | 1,088 | 1,088 | yes |
+| claims: monthly view | 8,180 | 8,180 | yes |
+| claims: plan mix | 8,180 | 8,180 | yes |
+| claims: plan performance | 8,180 | 8,180 | yes |
+| claims: age bands | 8,180 | 8,180 | yes |
+| claims: cost per member | 8,180 | 8,180 | yes |
+| paid $: monthly view | 11,416,288.89 | 11,416,288.89 | yes |
+| paid $: age bands | 11,416,291.11 | 11,416,288.89 | yes |
+| denied claims: reasons | 1,092 | 1,092 | yes |
 
 ## Data provenance
 
@@ -285,7 +285,7 @@ Every view accounts for the whole store.
 
 | Origin | Claims |
 | --- | ---: |
-| generated | 2983 |
+| generated | 3043 |
 | regenerated-2026-11-21 | 553 |
 | regenerated-2026-11-21+2026-11-22 | 12 |
 | regenerated-2026-11-21+2026-11-22+2026-11-23 | 71 |
@@ -300,10 +300,10 @@ Distinct synthetic members, claims and paid dollars per member in the store. Not
 
 | Plan | Members | Claims | Claims / member | Paid / member |
 | --- | ---: | ---: | ---: | ---: |
-| HDHP | 466 | 2015 | 4.32 | $7,162 |
-| PPO | 495 | 2002 | 4.04 | $5,663 |
-| HMO | 500 | 2030 | 4.06 | $5,173 |
-| EPO | 501 | 2073 | 4.14 | $5,106 |
+| HDHP | 466 | 2028 | 4.35 | $7,209 |
+| PPO | 495 | 2014 | 4.07 | $5,668 |
+| HMO | 500 | 2050 | 4.10 | $5,334 |
+| EPO | 501 | 2088 | 4.17 | $5,158 |
 
 ## Members with repeated denials
 
@@ -323,24 +323,24 @@ Lowest ratios first (non-denied claims, procedures with enough volume). A lower 
 
 | Procedure | Claims | Billed | Allowed | Allowed / billed |
 | --- | ---: | ---: | ---: | ---: |
-| 43239 | 723 | $1,497,125 | $1,155,248 | 77.2% |
-| 27447 | 566 | $14,023,352 | $10,829,231 | 77.2% |
-| 85025 | 702 | $37,321 | $28,872 | 77.4% |
-| 99285 | 727 | $772,928 | $597,987 | 77.4% |
-| 97110 | 667 | $80,277 | $62,199 | 77.5% |
-| 99213 | 719 | $86,235 | $66,816 | 77.5% |
+| 43239 | 728 | $1,508,271 | $1,164,176 | 77.2% |
+| 27447 | 573 | $14,202,098 | $10,974,010 | 77.3% |
+| 99285 | 734 | $779,020 | $602,587 | 77.3% |
+| 85025 | 707 | $37,562 | $29,063 | 77.4% |
+| 99213 | 723 | $86,769 | $67,211 | 77.5% |
+| 97110 | 671 | $80,623 | $62,457 | 77.5% |
 
 ## Paid-amount concentration
 
-Share of total paid (8120 claims) held by the largest claims. Synthetic data, illustrative.
+Share of total paid (8180 claims) held by the largest claims. Synthetic data, illustrative.
 
 ![Paid concentration curve](paid_concentration.png)
 
 | Top claims | Count | Share of paid |
 | --- | ---: | ---: |
-| top 1% | 82 | 17.7% |
-| top 5% | 406 | 65.9% |
-| top 10% | 812 | 85.5% |
+| top 1% | 82 | 17.5% |
+| top 5% | 409 | 65.7% |
+| top 10% | 818 | 85.5% |
 
 Gini coefficient of paid per claim: **0.873** (0 = every claim paid the same, 1 = one claim holds all of it; denied claims count as 0).
 
@@ -348,9 +348,9 @@ Gini coefficient of paid per claim: **0.873** (0 = every claim paid the same, 1 
 
 | Denial reason | Denials | Top procedures (share of that reason) |
 | --- | ---: | --- |
-| missing prior authorization | 262 | 70450 (13%), 85025 (12%), 97110 (11%) |
+| missing prior authorization | 263 | 70450 (13%), 85025 (12%), 97110 (12%) |
 | not medically necessary | 253 | 43239 (15%), 99285 (13%), 93000 (12%) |
-| out-of-network provider | 249 | 80053 (13%), 93000 (12%), 99285 (12%) |
+| out-of-network provider | 250 | 80053 (13%), 93000 (12%), 99285 (12%) |
 
 ## Data quality gates
 
@@ -375,32 +375,32 @@ Gini coefficient of paid per claim: **0.873** (0 = every claim paid the same, 1 
 
 | Code | Claims | Avg billed | Paid | Denial rate |
 | --- | ---: | ---: | ---: | ---: |
-| 27447 | 654 | $24,794 | $9,199,518 | 13.5% |
-| 43239 | 845 | $2,061 | $975,210 | 14.4% |
-| 99285 | 843 | $1,056 | $506,398 | 13.8% |
-| 70450 | 800 | $649 | $301,201 | 12.5% |
-| 99214 | 817 | $168 | $78,753 | 13.0% |
+| 27447 | 662 | $24,793 | $9,314,116 | 13.4% |
+| 43239 | 850 | $2,062 | $982,174 | 14.3% |
+| 99285 | 850 | $1,054 | $510,334 | 13.7% |
+| 70450 | 808 | $650 | $305,235 | 12.4% |
+| 99214 | 825 | $169 | $79,478 | 13.1% |
 
 ## Member utilization
 
-1521 of 1962 synthetic members have 3+ claims and account for 92.9% of paid dollars.
+1529 of 1962 synthetic members have 3+ claims and account for 92.9% of paid dollars.
 
 | Member | Claims | Paid |
 | --- | ---: | ---: |
 | MBR-0187 | 12 | $38,857 |
 | MBR-0407 | 12 | $3,409 |
 | MBR-1200 | 12 | $1,453 |
+| MBR-1067 | 11 | $13,850 |
 | MBR-0297 | 11 | $4,897 |
-| MBR-0844 | 11 | $3,866 |
 
 ## Top denial reason by plan
 
 | Plan | Denials | Top reason | Count |
 | --- | ---: | --- | ---: |
-| EPO | 290 | not medically necessary | 74 |
-| HDHP | 267 | missing prior authorization | 69 |
-| HMO | 274 | timely filing exceeded | 67 |
-| PPO | 257 | missing prior authorization | 66 |
+| EPO | 291 | not medically necessary | 74 |
+| HDHP | 268 | missing prior authorization | 70 |
+| HMO | 275 | timely filing exceeded | 67 |
+| PPO | 258 | missing prior authorization | 66 |
 
 ## Plan denial rates with 95% intervals
 
@@ -408,10 +408,10 @@ Wilson score intervals. The generator draws denials at the same rate for every p
 
 | Plan | Claims | Denial rate | 95% interval | Differs from overall |
 | --- | ---: | ---: | --- | --- |
-| EPO | 2073 | 14.0% | 12.6% to 15.6% | no |
-| HMO | 2030 | 13.5% | 12.1% to 15.0% | no |
-| HDHP | 2015 | 13.2% | 11.8% to 14.8% | no |
-| PPO | 2002 | 12.8% | 11.4% to 14.4% | no |
+| EPO | 2088 | 13.9% | 12.5% to 15.5% | no |
+| HMO | 2050 | 13.4% | 12.0% to 15.0% | no |
+| HDHP | 2028 | 13.2% | 11.8% to 14.8% | no |
+| PPO | 2014 | 12.8% | 11.4% to 14.3% | no |
 
 ## Average paid per claim: plan x age band
 
@@ -419,10 +419,10 @@ Denied claims count as 0; cells under 20 claims show '-'. Plan and age are synth
 
 | Plan | 0-17 | 18-29 | 30-44 | 45-59 | 60-74 | 75+ |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| EPO | $223 | $1,275 | $1,307 | $1,606 | $1,453 | $1,597 |
-| HDHP | $345 | $2,054 | $1,723 | $1,549 | $1,914 | $2,410 |
-| HMO | $264 | $1,813 | $1,590 | $1,533 | $1,380 | $1,298 |
-| PPO | $258 | $1,318 | $1,804 | $1,505 | $1,691 | $1,709 |
+| EPO | $223 | $1,264 | $1,303 | $1,603 | $1,503 | $1,593 |
+| HDHP | $344 | $2,038 | $1,759 | $1,549 | $1,903 | $2,410 |
+| HMO | $263 | $1,848 | $1,582 | $1,611 | $1,410 | $1,338 |
+| PPO | $258 | $1,318 | $1,782 | $1,505 | $1,677 | $1,700 |
 
 ## Procedure denial-rate screen
 
@@ -432,13 +432,13 @@ No procedure's interval excludes the overall rate.
 
 ## Member denial experience
 
-Members with 3+ claims (1521). Denials are random draws in the generator, so this is a profile of the synthetic data, not member behavior.
+Members with 3+ claims (1529). Denials are random draws in the generator, so this is a profile of the synthetic data, not member behavior.
 
 | Denials | Members | Share |
 | --- | ---: | ---: |
-| no denials | 790 | 51.9% |
-| 1 denial | 517 | 34.0% |
-| 2+ denials | 214 | 14.1% |
+| no denials | 797 | 52.1% |
+| 1 denial | 516 | 33.8% |
+| 2+ denials | 216 | 14.1% |
 
 ## Denials by age band
 
@@ -446,12 +446,12 @@ Age band is a synthetic per-member label with no clinical or benefit realism; di
 
 | Age band | Claims | Denied | Denial rate | Top reason |
 | --- | ---: | ---: | ---: | --- |
-| 0-17 | 1397 | 164 | 11.7% | missing prior authorization |
-| 18-29 | 1246 | 161 | 12.9% | not medically necessary |
-| 30-44 | 1344 | 183 | 13.6% | not medically necessary |
-| 45-59 | 1345 | 177 | 13.2% | out-of-network provider |
-| 60-74 | 1411 | 189 | 13.4% | not medically necessary |
-| 75+ | 1377 | 214 | 15.5% | missing prior authorization |
+| 0-17 | 1413 | 165 | 11.7% | missing prior authorization |
+| 18-29 | 1256 | 163 | 13.0% | missing prior authorization |
+| 30-44 | 1357 | 183 | 13.5% | not medically necessary |
+| 45-59 | 1349 | 177 | 13.1% | out-of-network provider |
+| 60-74 | 1422 | 189 | 13.3% | not medically necessary |
+| 75+ | 1383 | 215 | 15.6% | missing prior authorization |
 
 ## Month-over-month trend (last 6 complete months)
 
@@ -462,13 +462,13 @@ Monthly counts here are shaped by the synthetic generator (daily batches spread 
 | 2026-06 | +7.0% | +7.8% | +3.59 pp |
 | 2026-07 | +2.2% | -41.4% | -6.71 pp |
 | 2026-08 | +1274.5% | +1217.1% | +3.41 pp |
-| 2026-09 | +303.6% | +281.0% | +1.35 pp |
-| 2026-10 | -0.7% | -7.1% | +1.18 pp |
-| 2026-11 | -25.7% | -14.7% | -1.14 pp |
+| 2026-09 | +306.5% | +283.9% | +1.33 pp |
+| 2026-10 | -0.7% | -6.4% | +1.12 pp |
+| 2026-11 | -25.5% | -14.6% | -1.14 pp |
 
 ## Potential duplicate services
 
-194 groups share a member, procedure and service date (review queue, not a quality failure).
+196 groups share a member, procedure and service date (review queue, not a quality failure).
 
 | Member | Procedure | Date | Claims | Paid |
 | --- | --- | --- | ---: | ---: |

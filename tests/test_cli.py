@@ -435,3 +435,22 @@ def test_service_date_gaps_empty_store_and_command(tmp_path, capsys):
     pipe.ingest([make_valid("CLM-1", service_date="2026-10-01")])
     assert cli.main(["gaps"], store=path) == 0
     assert "missed feed" in json.loads(capsys.readouterr().out)["note"]
+
+
+def test_repeat_denial_clustering_counts_and_expectation(tmp_path, capsys):
+    pipe = Pipeline(tmp_path / "rep.csv")
+    den = lambda i, m: make_valid(f"CLM-R{i}", member_id=m, status="denied", allowed_amount=0, paid_amount=0,
+                                  denial_reason="duplicate claim")
+    pipe.ingest([den(1, "MBR-0001"), den(2, "MBR-0001"), den(3, "MBR-0002"),
+                 make_valid("CLM-R4", member_id="MBR-0002"), make_valid("CLM-R5", member_id="MBR-0003")])
+    out = pipe.repeat_denial_clustering()
+    assert out["members"] == 3 and out["with_denial"] == 2 and out["repeat_members"] == 1
+    assert out["repeat_denial_share"] == round(2 / 3, 4) and out["denial_rate"] == 0.6
+    # P(>=2 denials) at p=.6: n=2 -> .36, n=2 -> .36, n=1 -> 0
+    assert out["expected_repeat_members"] == 0.7
+    assert cli.main(["repeatdenials"], store=tmp_path / "rep.csv") == 0
+    assert "chance" in json.loads(capsys.readouterr().out)["note"]
+
+
+def test_repeat_denial_clustering_empty_store(tmp_path):
+    assert Pipeline(tmp_path / "e.csv").repeat_denial_clustering()["members"] == 0

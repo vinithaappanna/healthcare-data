@@ -1045,6 +1045,39 @@ class Pipeline:
                          "cumulative_share": round(cum / total, 4)})
         return {"codes_with_denials": len(by), "denied_billed_total": round(total, 2), "top": rows}
 
+    def repeat_denial_clustering(self, min_denials: int = 2) -> dict:
+        """How concentrated denials are among members: members with any claim,
+        members with at least one denial, members with `min_denials` or more,
+        and the share of all denials those repeat members account for. Also
+        compares against what independent denials would give (binomial with the
+        store-wide denial rate), so clustering is not read into random noise.
+        Synthetic data; the generator denies claims independently, so repeat
+        members are expected at about the independent rate."""
+        per: dict[str, list[int]] = {}
+        for r in self.load_store().values():
+            c = per.setdefault(r["member_id"], [0, 0])
+            c[0] += 1
+            c[1] += r["status"] == "denied"
+        claims = sum(c[0] for c in per.values())
+        denials = sum(c[1] for c in per.values())
+        if not claims:
+            return {"members": 0, "with_denial": 0, "repeat_members": 0, "repeat_denial_share": 0.0,
+                    "expected_repeat_members": 0.0, "denial_rate": 0.0, "min_denials": min_denials}
+        p = denials / claims
+        repeat = [c for c in per.values() if c[1] >= min_denials]
+        expected = 0.0
+        for n, _ in per.values():
+            q = 1.0
+            for k in range(min_denials):
+                from math import comb
+                q -= comb(n, k) * p ** k * (1 - p) ** (n - k)
+            expected += max(q, 0.0)
+        return {"members": len(per), "with_denial": sum(1 for c in per.values() if c[1]),
+                "repeat_members": len(repeat),
+                "repeat_denial_share": round(sum(c[1] for c in repeat) / denials, 4) if denials else 0.0,
+                "expected_repeat_members": round(expected, 1), "denial_rate": round(p, 4),
+                "min_denials": min_denials}
+
     def procedure_summary(self, top: int = 5) -> list[dict]:
         """Top procedure codes by total paid, with claim count, average billed
         and denial rate. Illustrative synthetic metrics."""
