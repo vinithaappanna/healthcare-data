@@ -454,3 +454,25 @@ def test_repeat_denial_clustering_counts_and_expectation(tmp_path, capsys):
 
 def test_repeat_denial_clustering_empty_store(tmp_path):
     assert Pipeline(tmp_path / "e.csv").repeat_denial_clustering()["members"] == 0
+
+
+def test_denial_reason_mix_independence_math_and_guards(tmp_path, capsys):
+    pipe = Pipeline(tmp_path / "mix.csv")
+    den = lambda i, plan, reason: make_valid(f"CLM-M{i}", plan_type=plan, status="denied", allowed_amount=0,
+                                             paid_amount=0, denial_reason=reason)
+    # 2x2 table: PPO 30 dup / 10 auth, HMO 10 dup / 30 auth -> chi2 = 20, V = sqrt(20/80) = 0.5
+    rows = [den(i, "PPO", "duplicate claim") for i in range(30)] + [den(100 + i, "PPO", "no prior authorization") for i in range(10)]
+    rows += [den(200 + i, "HMO", "duplicate claim") for i in range(10)] + [den(300 + i, "HMO", "no prior authorization") for i in range(30)]
+    pipe.ingest(rows)
+    out = pipe.denial_reason_mix_independence()
+    assert out["df"] == 1 and out["chi2"] == 20.0 and out["cramers_v"] == 0.5 and out["denied_claims"] == 80
+    assert out["min_expected"] == 20.0 and out["small_cells"] is False and out["p_value"] < 0.001
+    assert cli.main(["reasonmix"], store=tmp_path / "mix.csv") == 0
+    assert "not evidence of fairness" in json.loads(capsys.readouterr().out)["note"]
+
+
+def test_denial_reason_mix_needs_two_plans_and_two_reasons(tmp_path):
+    pipe = Pipeline(tmp_path / "mix2.csv")
+    assert pipe.denial_reason_mix_independence() == {"plans": 0, "reasons": 0}
+    pipe.ingest([make_valid("CLM-X1", status="denied", allowed_amount=0, paid_amount=0, denial_reason="duplicate claim")])
+    assert "chi2" not in pipe.denial_reason_mix_independence()

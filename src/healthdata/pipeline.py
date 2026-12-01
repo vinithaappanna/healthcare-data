@@ -969,6 +969,39 @@ class Pipeline:
         return {"bands": len(cells), "claims": total, "chi2": round(stat, 3), "df": df,
                 "p_value": round(self.chi2_sf(stat, df), 4)}
 
+    def denial_reason_mix_independence(self) -> dict:
+        """Chi-square test of whether the mix of denial reasons differs by plan,
+        among denied claims only (plan x reason table). Returns the statistic,
+        degrees of freedom, p-value, Cramer's V (effect size, 0 to 1) and the
+        smallest expected cell count; `small_cells` is True when that is under 5,
+        where the chi-square approximation is unreliable. Returns {"plans": n,
+        "reasons": m} with no statistic when fewer than two plans or two reasons
+        have denials. The generator draws reasons independently of plan, so a
+        small p-value would point to a data or generator problem."""
+        cells: dict[tuple[str, str], int] = {}
+        for r in self.load_store().values():
+            if r["status"] == "denied":
+                key = (r["plan_type"] or "Unknown", r["denial_reason"] or "Unknown")
+                cells[key] = cells.get(key, 0) + 1
+        plans = sorted({k[0] for k in cells})
+        reasons = sorted({k[1] for k in cells})
+        if len(plans) < 2 or len(reasons) < 2:
+            return {"plans": len(plans), "reasons": len(reasons)}
+        total = sum(cells.values())
+        prow = {p: sum(v for (pp, _), v in cells.items() if pp == p) for p in plans}
+        rcol = {q: sum(v for (_, qq), v in cells.items() if qq == q) for q in reasons}
+        stat, min_exp = 0.0, float("inf")
+        for p in plans:
+            for q in reasons:
+                exp = prow[p] * rcol[q] / total
+                min_exp = min(min_exp, exp)
+                stat += (cells.get((p, q), 0) - exp) ** 2 / exp
+        df = (len(plans) - 1) * (len(reasons) - 1)
+        v = math.sqrt(stat / (total * (min(len(plans), len(reasons)) - 1)))
+        return {"plans": len(plans), "reasons": len(reasons), "denied_claims": total, "chi2": round(stat, 3),
+                "df": df, "p_value": round(self.chi2_sf(stat, df), 4), "cramers_v": round(v, 4),
+                "min_expected": round(min_exp, 2), "small_cells": min_exp < 5}
+
     def plan_per_member(self) -> list[dict]:
         """Per plan: distinct synthetic members seen, claims per member and
         paid dollars per member in the store (a rough per-member-cost view; a
