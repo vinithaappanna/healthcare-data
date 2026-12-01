@@ -48,6 +48,7 @@ python scripts/query.py ratespread        # allowed-amount spread across plans p
 python scripts/query.py dxintervals        # denial rate with 95% interval per diagnosis code (multiple-comparison caveat)
 python scripts/query.py pam                # paid per active member by service month (utilization proxy, not true PMPM)
 python scripts/query.py pareto             # procedure codes holding the most denied billed dollars (charges, not losses)
+python scripts/query.py denialmatrix       # denial rate by plan x age band, thin cells hidden (multiple-comparison caveat)
 python scripts/query.py stats             # billed percentiles + plan/age vs denial independence tests
 python scripts/query.py profile           # column profile: blanks, distinct values, numeric range
 python scripts/query.py denials           # denial categories and denied dollars by plan

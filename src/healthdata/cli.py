@@ -13,6 +13,7 @@
   python scripts/query.py dxintervals  # denial rate with 95% interval per diagnosis code
   python scripts/query.py pam          # paid per active member by service month (not true PMPM)
   python scripts/query.py pareto       # procedure codes holding the most denied billed dollars
+  python scripts/query.py denialmatrix # denial rate by plan x age band (thin cells hidden)
   python scripts/query.py denials      # denial categories and denied dollars by plan
 
 Read-only. All data is synthetic.
@@ -86,7 +87,7 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
     for name in ("claim", "member", "plan", "procedure", "diagnosis"):
         sub.add_parser(name).add_argument("key")
-    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pam", "pareto"):
+    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pam", "pareto", "denialmatrix"):
         sub.add_parser(name)        # whole-store views: no key
     args = parser.parse_args(argv)
     pipe = Pipeline(store or Path(__file__).resolve().parents[2] / "data" / "claims.csv")
@@ -112,6 +113,11 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
                           "by_age_band": pipe.cost_sharing_by_age_band(),
                           "note": "synthetic data, non-denied claims only; benefit design is not modeled, "
                                   "so gaps describe this dataset and say nothing about real groups"}, indent=2))
+        return 0
+    if args.cmd == "denialmatrix":
+        print(json.dumps({**pipe.denial_rate_matrix(),
+                          "note": "synthetic data, one denial rate for all cells; with many cells some gaps "
+                                  "appear by chance, so the gap is a prompt to look, not a finding"}, indent=2))
         return 0
     if args.cmd == "pareto":
         print(json.dumps({**pipe.denied_dollars_pareto(),

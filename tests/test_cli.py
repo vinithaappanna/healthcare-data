@@ -383,3 +383,32 @@ def test_pareto_empty_and_command(tmp_path, capsys):
     assert Pipeline(path).denied_dollars_pareto() == {"codes_with_denials": 0, "denied_billed_total": 0.0, "top": []}
     assert cli.main(["pareto"], store=path) == 0
     assert "not money lost" in json.loads(capsys.readouterr().out)["note"]
+
+
+def test_denial_rate_matrix_cells_thin_hidden_and_gap(tmp_path):
+    pipe = Pipeline(tmp_path / "dm.csv")
+    rows = []
+    def add(prefix, plan, band, n, denied):
+        for i in range(n):
+            if i < denied:
+                rows.append(make_valid(f"CLM-{prefix}{i}", plan_type=plan, age_band=band, billed_amount=200,
+                                       allowed_amount=0, paid_amount=0, status="denied", denial_reason="duplicate claim"))
+            else:
+                rows.append(make_valid(f"CLM-{prefix}{i}", plan_type=plan, age_band=band))
+    add("A", "PPO", "30-44", 40, 4)      # 10%
+    add("B", "HMO", "30-44", 40, 12)     # 30%
+    add("C", "HMO", "45-59", 5, 5)       # thin: hidden
+    pipe.ingest(rows)
+    out = pipe.denial_rate_matrix(min_claims=30)
+    cell = {(r["plan"], b): c for r in out["rows"] for b, c in zip(out["bands"], r["cells"])}
+    assert cell[("PPO", "30-44")] == {"claims": 40, "denial_rate": 0.1}
+    assert cell[("HMO", "45-59")] == {"claims": 5, "denial_rate": None}
+    assert out["max_gap_pp"] == 20.0 and out["overall_rate"] == round(21 / 85, 4)
+
+
+def test_denial_matrix_gap_none_with_one_cell_and_command(tmp_path, capsys):
+    path = tmp_path / "dm2.csv"
+    Pipeline(path).ingest([make_valid("CLM-1")])
+    assert Pipeline(path).denial_rate_matrix(min_claims=1)["max_gap_pp"] is None
+    assert cli.main(["denialmatrix"], store=path) == 0
+    assert "prompt to look" in json.loads(capsys.readouterr().out)["note"]

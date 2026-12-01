@@ -1155,6 +1155,41 @@ class Pipeline:
             rows.append({"plan": plan, "avg_paid": vals})
         return {"bands": bands, "min_claims": min_claims, "rows": rows}
 
+    def denial_rate_matrix(self, min_claims: int = 30) -> dict:
+        """Denial rate for each plan x age band cell, with the cell's claim
+        count. Cells under `min_claims` get a None rate so thin cells are not
+        read as findings. Also returns the overall rate and the largest gap
+        between two reportable cells in percentage points (None if fewer than two
+        cells qualify). With about 20 cells, some gaps appear by chance, so the
+        gap is a prompt to look, not a finding. Synthetic labels: denials are
+        drawn at one rate."""
+        from .claims import AGE_BANDS
+
+        cells: dict[tuple, list] = {}
+        tot = [0, 0]
+        for r in self.load_store().values():
+            c = cells.setdefault((r["plan_type"] or "Unknown", r["age_band"] or "Unknown"), [0, 0])
+            c[0] += 1
+            c[1] += r["status"] == "denied"
+            tot[0] += 1
+            tot[1] += r["status"] == "denied"
+        plans = sorted({p for p, _ in cells})
+        bands = [b for b in AGE_BANDS if any(b == k[1] for k in cells)]
+        rows, rates = [], []
+        for plan in plans:
+            vals = []
+            for b in bands:
+                n, d = cells.get((plan, b), [0, 0])
+                rate = round(d / n, 4) if n >= min_claims else None
+                if rate is not None:
+                    rates.append(rate)
+                vals.append({"claims": n, "denial_rate": rate})
+            rows.append({"plan": plan, "cells": vals})
+        return {"bands": bands, "min_claims": min_claims,
+                "overall_rate": round(tot[1] / tot[0], 4) if tot[0] else 0.0,
+                "max_gap_pp": round((max(rates) - min(rates)) * 100, 2) if len(rates) >= 2 else None,
+                "rows": rows}
+
     def batch_summary(self) -> list[dict]:
         """Claims per ingest batch, read from claim ids of the form
         CLM-<day>-B<nn>-<seq>. Ids without a batch marker are grouped as
