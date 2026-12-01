@@ -13,6 +13,7 @@
   python scripts/query.py dxintervals  # denial rate with 95% interval per diagnosis code
   python scripts/query.py pam          # paid per active member by service month (not true PMPM)
   python scripts/query.py reasonmix     # does the denial-reason mix differ by plan? (chi-square, Cramer V)
+  python scripts/query.py batchdrift    # is the denial rate steady across ingest batches? (chi-square)
   python scripts/query.py repeatdenials # members with repeat denials vs independent expectation
   python scripts/query.py pareto       # procedure codes holding the most denied billed dollars
   python scripts/query.py denialmatrix # denial rate by plan x age band (thin cells hidden)
@@ -90,7 +91,7 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
     for name in ("claim", "member", "plan", "procedure", "diagnosis"):
         sub.add_parser(name).add_argument("key")
-    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps"):
+    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "batchdrift", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps"):
         sub.add_parser(name)        # whole-store views: no key
     args = parser.parse_args(argv)
     pipe = Pipeline(store or Path(__file__).resolve().parents[2] / "data" / "claims.csv")
@@ -136,6 +137,11 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
                           "note": "synthetic data; denial reasons are drawn independently of plan, so a large p-value is "
                                   "expected. A small one would point to a data or generator problem, and a large one is "
                                   "not evidence of fairness. Check small_cells before trusting the p-value"}, indent=2))
+        return 0
+    if args.cmd == "batchdrift":
+        print(json.dumps({**pipe.batch_denial_homogeneity(),
+                          "note": "synthetic data; each batch is drawn from the same generator, so a large p-value is expected. "
+                                  "About 1 in 20 batches may be flagged by chance; a flag is a prompt to look, not a finding"}, indent=2))
         return 0
     if args.cmd == "repeatdenials":
         print(json.dumps({**pipe.repeat_denial_clustering(),

@@ -1274,6 +1274,44 @@ class Pipeline:
                  "denial_rate": round(a["denied"] / a["claims"], 4)}
                 for (d, n), a in sorted(agg.items())]
 
+    def batch_denial_homogeneity(self, min_claims: int = 30) -> dict:
+        """Does the denial rate hold steady across ingest batches? Chi-square
+        test of homogeneity over batches with at least `min_claims` claims
+        (the same batch ids as batch_summary), plus the batches whose rate is
+        more than 2 standard errors from the pooled rate. With many batches a
+        few flags are expected by chance (about 5%), so flagged batches are a
+        prompt to look at the generator or source, not a finding. Returns
+        {"batches": n} with no statistic when fewer than two batches qualify or
+        nothing varies. `small_cells` is True when any expected count is under 5."""
+        import re
+        pat = re.compile(r"^CLM-(\d+)-B(\d+)-\d+$")
+        agg: dict[str, list[int]] = {}
+        for r in self.load_store().values():
+            m = pat.match(r["claim_id"])
+            key = f"{m.group(1)}-B{int(m.group(2)):02d}" if m else "initial"
+            a = agg.setdefault(key, [0, 0])
+            a[0] += 1
+            a[1] += r["status"] == "denied"
+        use = {k: v for k, v in agg.items() if v[0] >= min_claims}
+        total = sum(v[0] for v in use.values())
+        denied = sum(v[1] for v in use.values())
+        if len(use) < 2 or denied in (0, total):
+            return {"batches": len(use)}
+        p = denied / total
+        stat, min_exp, flagged = 0.0, float("inf"), []
+        for k in sorted(use):
+            n, d = use[k]
+            for obs, exp in ((d, n * p), (n - d, n * (1 - p))):
+                min_exp = min(min_exp, exp)
+                stat += (obs - exp) ** 2 / exp
+            z = (d / n - p) / math.sqrt(p * (1 - p) / n)
+            if abs(z) > 2:
+                flagged.append({"batch": k, "claims": n, "denial_rate": round(d / n, 4), "z": round(z, 2)})
+        df = len(use) - 1
+        return {"batches": len(use), "claims": total, "pooled_rate": round(p, 4), "chi2": round(stat, 3), "df": df,
+                "p_value": round(self.chi2_sf(stat, df), 4), "min_expected": round(min_exp, 2),
+                "small_cells": min_exp < 5, "flagged": flagged}
+
     def age_band_costs(self) -> list[dict]:
         """Claims, average paid per claim and denial rate by age band, in
         natural age order. Illustrative synthetic metrics."""

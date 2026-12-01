@@ -476,3 +476,24 @@ def test_denial_reason_mix_needs_two_plans_and_two_reasons(tmp_path):
     assert pipe.denial_reason_mix_independence() == {"plans": 0, "reasons": 0}
     pipe.ingest([make_valid("CLM-X1", status="denied", allowed_amount=0, paid_amount=0, denial_reason="duplicate claim")])
     assert "chi2" not in pipe.denial_reason_mix_independence()
+
+
+def test_batch_denial_homogeneity_flags_a_shifted_batch_and_skips_small_ones(tmp_path, capsys):
+    pipe = Pipeline(tmp_path / "bh.csv")
+    def batch(tag, n, denied):
+        return [make_valid(f"CLM-{tag}-{i:06d}", member_id=f"MBR-{i:04d}",
+                           **({"status": "denied", "allowed_amount": 0, "paid_amount": 0, "denial_reason": "duplicate claim"}
+                              if i < denied else {})) for i in range(n)]
+    pipe.ingest(batch("00001-B01", 100, 10) + batch("00001-B02", 100, 10) + batch("00001-B03", 100, 40) + batch("00001-B04", 10, 10))
+    out = pipe.batch_denial_homogeneity()
+    assert out["batches"] == 3 and out["claims"] == 300 and out["pooled_rate"] == 0.2     # tiny B04 excluded
+    assert out["chi2"] == 37.5 and out["df"] == 2 and out["p_value"] < 0.001 and out["small_cells"] is False
+    assert [f["batch"] for f in out["flagged"]] == ["00001-B01", "00001-B02", "00001-B03"]   # all beyond 2 SE of the pooled 0.2
+    assert out["flagged"][2]["z"] == 5.0
+    assert cli.main(["batchdrift"], store=tmp_path / "bh.csv") == 0
+    assert "prompt to look" in json.loads(capsys.readouterr().out)["note"]
+
+
+def test_batch_denial_homogeneity_needs_two_batches(tmp_path):
+    pipe = Pipeline(tmp_path / "bh2.csv")
+    assert pipe.batch_denial_homogeneity() == {"batches": 0}
