@@ -412,3 +412,26 @@ def test_denial_matrix_gap_none_with_one_cell_and_command(tmp_path, capsys):
     assert Pipeline(path).denial_rate_matrix(min_claims=1)["max_gap_pp"] is None
     assert cli.main(["denialmatrix"], store=path) == 0
     assert "prompt to look" in json.loads(capsys.readouterr().out)["note"]
+
+
+def test_service_date_gaps_runs_busiest_and_empty(tmp_path):
+    pipe = Pipeline(tmp_path / "g.csv")
+    pipe.ingest([make_valid("CLM-G1", service_date="2026-10-01"), make_valid("CLM-G2", service_date="2026-10-01"),
+                 make_valid("CLM-G3", service_date="2026-10-04"),      # Oct 2-3 empty (2 days)
+                 make_valid("CLM-G4", service_date="2026-10-10")])     # Oct 5-9 empty (5 days)
+    out = pipe.service_date_gaps()
+    assert out["first"] == "2026-10-01" and out["last"] == "2026-10-10" and out["days_covered"] == 10
+    assert out["days_with_claims"] == 3
+    assert out["gaps"] == [{"start": "2026-10-05", "end": "2026-10-09", "days": 5},
+                           {"start": "2026-10-02", "end": "2026-10-03", "days": 2}]
+    assert out["busiest_day"] == {"day": "2026-10-01", "claims": 2}
+    assert pipe.service_date_gaps(top=1)["gaps"][0]["days"] == 5
+
+
+def test_service_date_gaps_empty_store_and_command(tmp_path, capsys):
+    path = tmp_path / "g2.csv"
+    pipe = Pipeline(path)
+    assert pipe.service_date_gaps() == {"days_covered": 0, "days_with_claims": 0, "gaps": [], "busiest_day": None}
+    pipe.ingest([make_valid("CLM-1", service_date="2026-10-01")])
+    assert cli.main(["gaps"], store=path) == 0
+    assert "missed feed" in json.loads(capsys.readouterr().out)["note"]

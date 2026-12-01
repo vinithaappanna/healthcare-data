@@ -1283,6 +1283,41 @@ class Pipeline:
                 "buckets": [{"bucket": k, "members": v, "share": round(v / total, 4) if total else 0.0}
                             for k, v in buckets.items()]}
 
+    def service_date_gaps(self, top: int = 5) -> dict:
+        """Calendar days with no claims between the first and last service date
+        in the store: days covered, days with claims, the longest runs of empty
+        days (start, end, length; longest first, ties by start) and the busiest
+        day. A gap can mean a missed feed rather than a quiet day, so it is a
+        data-completeness prompt. Rows with an unparseable service date are
+        skipped. Synthetic data: gaps reflect how the generator spreads dates."""
+        import datetime as _dt
+        counts: dict = {}
+        for r in self.load_store().values():
+            try:
+                d = _dt.date.fromisoformat(r["service_date"])
+            except (ValueError, TypeError):
+                continue
+            counts[d] = counts.get(d, 0) + 1
+        if not counts:
+            return {"days_covered": 0, "days_with_claims": 0, "gaps": [], "busiest_day": None}
+        first, last = min(counts), max(counts)
+        covered = (last - first).days + 1
+        gaps, start = [], None
+        for i in range(covered + 1):
+            d = first + _dt.timedelta(days=i)
+            empty = i < covered and d not in counts
+            if empty and start is None:
+                start = d
+            elif not empty and start is not None:
+                end = d - _dt.timedelta(days=1)
+                gaps.append({"start": start.isoformat(), "end": end.isoformat(), "days": (end - start).days + 1})
+                start = None
+        gaps.sort(key=lambda g: (-g["days"], g["start"]))
+        busiest = max(counts.items(), key=lambda kv: (kv[1], -kv[0].toordinal()))
+        return {"first": first.isoformat(), "last": last.isoformat(), "days_covered": covered,
+                "days_with_claims": len(counts), "gaps": gaps[:top],
+                "busiest_day": {"day": busiest[0].isoformat(), "claims": busiest[1]}}
+
     def billed_outliers(self, min_claims: int = 30, top: int = 5) -> list[dict]:
         """Claims whose billed amount sits furthest above their procedure's
         median, as a ratio to that median (procedures under min_claims claims
