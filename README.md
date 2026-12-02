@@ -51,6 +51,7 @@ python scripts/query.py pareto             # procedure codes holding the most de
 python scripts/query.py reasonmix         # does the denial-reason mix differ by plan? chi-square + Cramer's V
 python scripts/query.py batchdrift        # is the denial rate steady across ingest batches? chi-square + flagged batches
 python scripts/query.py trendtest         # denial trend across service months, pooled and within each data-origin family
+python scripts/query.py originrates       # denial rate by data-origin family, 95% intervals, chi-square
 python scripts/query.py originmix         # per service month: claims and denial rate by data-origin family
 python scripts/query.py repeatdenials     # members with 2+ denials vs what independent denials would give
 python scripts/query.py denialmatrix       # denial rate by plan x age band, thin cells hidden (multiple-comparison caveat)

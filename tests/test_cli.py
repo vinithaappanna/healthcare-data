@@ -577,3 +577,19 @@ def test_temporal_commands_and_report_carry_the_batch_mix_caveat(tmp_path, capsy
     assert "descriptive, not a time effect" in report.MONTH_NOTE
     md = report.render_markdown([], [], [], 0, origin_mix=pipe.origin_mix_by_month())
     assert "## Service months by data origin" in md and "The mix shifts a lot" in md and "| 2026-01 | regenerated | 100 |" in md
+
+
+def test_origin_family_rates_intervals_test_and_guards(tmp_path, capsys):
+    pipe = _confounded_store(tmp_path)
+    out = pipe.origin_family_rates()
+    rows = {r["family"]: r for r in out["rows"]}
+    assert rows["regenerated"]["denial_rate"] == 0.07 and rows["generated"]["denial_rate"] == 0.14
+    lo, hi = rows["generated"]["ci95"]
+    assert lo < 0.14 < hi and 0.09 < lo and hi < 0.2          # Wilson interval for 42/300
+    assert out["df"] == 1 and out["p_value"] < 0.01
+    assert cli.main(["originrates"], store=tmp_path / "cf.csv") == 0
+    assert "base rate" in json.loads(capsys.readouterr().out)["note"]
+    from healthdata.pipeline import Pipeline
+    one = Pipeline(tmp_path / "one.csv")
+    one.ingest([make_valid(f"CLM-O{i:03d}", member_id=f"MBR-{i:04d}") for i in range(40)])
+    assert "chi2" not in one.origin_family_rates() and one.origin_family_rates()["families"] == 1

@@ -1386,6 +1386,39 @@ class Pipeline:
                 "pooled_rate": round(p, 4), "z": round(z, 3), "p_value": round(math.erfc(abs(z) / math.sqrt(2)), 4),
                 "slope_pp_per_month": round(100 * sxy / sxx, 3)}
 
+    def origin_family_rates(self, min_claims: int = 30) -> dict:
+        """Denial rate per data-origin family with a 95% Wilson interval, and a
+        chi-square test of whether the rate differs across families (families
+        under `min_claims` claims are left out). This is the check behind the
+        batch-mix caveat on monthly views: if families differ, a monthly rate
+        moves with the mix of batches. Returns {"families": n} with no statistic
+        when fewer than two families qualify or nothing varies."""
+        agg: dict[str, list[int]] = {}
+        for r in self.load_store().values():
+            c = agg.setdefault(self.origin_family(r.get("data_origin")), [0, 0])
+            c[0] += 1
+            c[1] += r["status"] == "denied"
+        use = {f: v for f, v in agg.items() if v[0] >= min_claims}
+        rows = []
+        for f in sorted(use):
+            n, d = use[f]
+            z = 1.96
+            p = d / n
+            centre = (p + z * z / (2 * n)) / (1 + z * z / n)
+            half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / (1 + z * z / n)
+            rows.append({"family": f, "claims": n, "denial_rate": round(p, 4),
+                         "ci95": [round(max(0.0, centre - half), 4), round(min(1.0, centre + half), 4)]})
+        total = sum(v[0] for v in use.values())
+        denied = sum(v[1] for v in use.values())
+        if len(use) < 2 or denied in (0, total):
+            return {"families": len(use), "rows": rows}
+        p = denied / total
+        stat = sum((obs - exp) ** 2 / exp for n, d in use.values()
+                   for obs, exp in ((d, n * p), (n - d, n * (1 - p))))
+        df = len(use) - 1
+        return {"families": len(use), "rows": rows, "chi2": round(stat, 3), "df": df,
+                "p_value": round(self.chi2_sf(stat, df), 4)}
+
     def denial_trend_stratified(self, min_claims: int = 30) -> dict:
         """Pooled denial trend next to the trend within each data-origin family,
         plus the monthly origin mix. If the pooled trend is significant but the
