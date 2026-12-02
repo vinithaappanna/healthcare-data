@@ -497,3 +497,32 @@ def test_batch_denial_homogeneity_flags_a_shifted_batch_and_skips_small_ones(tmp
 def test_batch_denial_homogeneity_needs_two_batches(tmp_path):
     pipe = Pipeline(tmp_path / "bh2.csv")
     assert pipe.batch_denial_homogeneity() == {"batches": 0}
+
+
+def test_denial_trend_test_detects_a_rising_rate_and_reports_slope(tmp_path, capsys):
+    pipe = Pipeline(tmp_path / "tr.csv")
+    rows = []
+    for mi, denied in enumerate([5, 15, 25, 35]):            # 100 claims a month: 5%, 15%, 25%, 35%
+        for i in range(100):
+            rows.append(make_valid(f"CLM-T{mi}{i:03d}", member_id=f"MBR-{i:04d}", service_date=f"2026-0{mi + 1}-10",
+                                   **({"status": "denied", "allowed_amount": 0, "paid_amount": 0,
+                                       "denial_reason": "duplicate claim"} if i < denied else {})))
+    pipe.ingest(rows)
+    out = pipe.denial_trend_test()
+    assert out["months"] == 4 and out["claims"] == 400 and out["pooled_rate"] == 0.2
+    assert out["slope_pp_per_month"] == 10.0 and out["z"] > 5 and out["p_value"] < 0.001
+    assert (out["first"], out["last"]) == ("2026-01", "2026-04")
+    assert cli.main(["trendtest"], store=tmp_path / "tr.csv") == 0
+    assert "batch mix" in json.loads(capsys.readouterr().out)["note"]
+
+
+def test_denial_trend_test_flat_series_and_guards(tmp_path):
+    pipe = Pipeline(tmp_path / "tr2.csv")
+    assert pipe.denial_trend_test() == {"months": 0}
+    rows = [make_valid(f"CLM-F{m}{i:03d}", member_id=f"MBR-{i:04d}", service_date=f"2026-0{m}-10",
+                       **({"status": "denied", "allowed_amount": 0, "paid_amount": 0, "denial_reason": "duplicate claim"} if i < 10 else {}))
+            for m in (1, 2, 3) for i in range(50)]
+    pipe.ingest(rows)
+    out = pipe.denial_trend_test()
+    assert out["z"] == 0.0 and out["p_value"] == 1.0 and out["slope_pp_per_month"] == 0.0
+    assert pipe.denial_trend_test(min_claims=60) == {"months": 0}      # every month under the floor

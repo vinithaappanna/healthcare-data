@@ -1312,6 +1312,40 @@ class Pipeline:
                 "p_value": round(self.chi2_sf(stat, df), 4), "min_expected": round(min_exp, 2),
                 "small_cells": min_exp < 5, "flagged": flagged}
 
+    def denial_trend_test(self, min_claims: int = 30) -> dict:
+        """Is the denial rate drifting up or down across service months?
+        Cochran-Armitage trend test with months scored 0, 1, 2... in calendar
+        order (months with fewer than `min_claims` claims are left out, which can
+        make the spacing uneven), plus the weighted slope in percentage points
+        per month. Two-sided p-value from the normal approximation. Returns
+        {"months": n} with no statistic when fewer than three months qualify or
+        nothing varies. The generator has no time trend, so a small p-value would
+        point to a data or generator problem. A trend test says nothing about why."""
+        months: dict[str, list[int]] = {}
+        for r in self.load_store().values():
+            m = (r["service_date"] or "")[:7]
+            if len(m) == 7:
+                c = months.setdefault(m, [0, 0])
+                c[0] += 1
+                c[1] += r["status"] == "denied"
+        use = [(m, v[0], v[1]) for m, v in sorted(months.items()) if v[0] >= min_claims]
+        total = sum(n for _, n, _ in use)
+        denied = sum(d for _, _, d in use)
+        if len(use) < 3 or denied in (0, total):
+            return {"months": len(use)}
+        p = denied / total
+        t = list(range(len(use)))
+        sn = sum(n * ti for (_, n, _), ti in zip(use, t))
+        stat = sum(ti * (d - n * p) for (_, n, d), ti in zip(use, t))
+        var = p * (1 - p) * (sum(n * ti * ti for (_, n, _), ti in zip(use, t)) - sn * sn / total)
+        z = stat / math.sqrt(var)
+        tbar = sn / total
+        sxx = sum(n * (ti - tbar) ** 2 for (_, n, _), ti in zip(use, t))
+        sxy = sum(n * (ti - tbar) * (d / n - p) for (_, n, d), ti in zip(use, t))
+        return {"months": len(use), "first": use[0][0], "last": use[-1][0], "claims": total,
+                "pooled_rate": round(p, 4), "z": round(z, 3), "p_value": round(math.erfc(abs(z) / math.sqrt(2)), 4),
+                "slope_pp_per_month": round(100 * sxy / sxx, 3)}
+
     def age_band_costs(self) -> list[dict]:
         """Claims, average paid per claim and denial rate by age band, in
         natural age order. Illustrative synthetic metrics."""
