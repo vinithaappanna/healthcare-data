@@ -632,3 +632,34 @@ def test_outcome_selected_tags_are_excluded_from_origin_rate_comparisons(tmp_pat
         assert [r["family"] for r in out["rows"]] == ["generated"] and out["excluded_outcome_selected"] == 100
     mix = pipe.origin_mix_by_month()
     assert mix["excluded_outcome_selected"] == 100 and list(mix["months"][0]["families"]) == ["generated"]
+
+
+def test_stop_loss_view_counts_only_dollars_above_attachment(tmp_path):
+    import pytest
+    from healthdata.pipeline import Pipeline
+    pipe = Pipeline(tmp_path / "s.csv")
+    rows = []
+    for m, amounts in (("MBR-0001", [600, 700]), ("MBR-0002", [400]), ("MBR-0003", [3000]), ("MBR-0004", [0])):
+        for i, a in enumerate(amounts):
+            rows.append(make_valid(f"CLM-{m[-1]}{i:05d}", member_id=m, billed_amount=a + 50, allowed_amount=a + 10, paid_amount=a))
+    pipe.ingest(rows)
+    out = pipe.stop_loss_view(1000, min_members=2)
+    assert out["members"] == 4 and out["members_above"] == 2           # MBR-0001 1300, MBR-0003 3000
+    assert out["excess_paid"] == 300 + 2000 and out["largest_excess"] == 2000
+    assert out["share_of_paid_above"] == round(2300 / 4700, 4) and out["share_members_above"] == 0.5
+    assert pipe.stop_loss_view(5000, min_members=2)["members_above"] == 0
+    assert pipe.stop_loss_view(0, min_members=2)["excess_paid"] == 4700
+    assert pipe.stop_loss_view(1000)["members"] == 4 and "excess_paid" not in pipe.stop_loss_view(1000)   # under min_members
+    with pytest.raises(ValueError):
+        pipe.stop_loss_view(-1)
+
+
+def test_independence_notes_no_longer_claim_a_large_p_is_expected(capsys):
+    import json
+    from healthdata import cli, report
+    for cmd in ("stats", "reasonmix", "batchdrift"):
+        cli.main([cmd])
+        note = json.loads(capsys.readouterr().out)["note"]
+        assert "is expected" not in note and "regenerated" in note
+    import inspect
+    assert "is the expected result" not in inspect.getsource(report)

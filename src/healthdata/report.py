@@ -181,15 +181,17 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
         lines += ["", "## Plan vs denial: independence test", "",
                   f"Chi-square test of plan type against denied/not denied over {i['claims']} claims: "
                   f"chi2 = {i['chi2']}, df = {i['df']}, p = {i['p_value']}. Plan is a synthetic label drawn independently of "
-                  "denial status, so a small p-value would point to a generator or data problem, not real plan behavior. "
-                  "A large p-value is the expected result and is not evidence of fairness or equal treatment."]
+                  "denial status by design, but the store also holds regenerated and repaired batches (see origin rates), so the "
+                  "result describes this store, not only the design. A large p-value is not evidence of fairness or equal "
+                  "treatment, and a small one would point to a data or generator problem, not real plan behavior."]
     if age_independence and "chi2" in age_independence:
         a = age_independence
         lines += ["", "## Age band vs denial: independence test", "",
                   f"Chi-square test of age band against denied/not denied over {a['claims']} claims: "
                   f"chi2 = {a['chi2']}, df = {a['df']}, p = {a['p_value']}. Age band is a synthetic label and denial status "
-                  "is generated independently of it, so a small p-value would point to a generator or data problem. "
-                  "A large p-value is the expected result and is not evidence of fairness or equal treatment."]
+                  "is generated independently of it by design, but the store also holds regenerated and repaired batches (see origin "
+                  "rates), so the result describes this store, not only the design. A large p-value is not evidence of fairness "
+                  "or equal treatment, and a small one would point to a data or generator problem."]
     if dispersion and "ratio" in dispersion:
         d = dispersion
         lines += ["", "## Claims per member: dispersion", "",

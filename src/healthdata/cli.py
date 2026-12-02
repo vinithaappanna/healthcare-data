@@ -99,6 +99,7 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
     for name in ("claim", "member", "plan", "procedure", "diagnosis"):
         sub.add_parser(name).add_argument("key")
+    sub.add_parser("stoploss").add_argument("--attachment", type=float, default=10000.0)
     sub.add_parser("originrates").add_argument("--exact", action="store_true")
     for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "batchdrift", "trendtest", "originmix", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps"):
         sub.add_parser(name)        # whole-store views: no key
@@ -118,8 +119,9 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
         print(json.dumps({"billed_percentiles": pipe.billed_percentiles(),
                           "plan_denial_independence": pipe.plan_denial_independence(),
                           "age_band_denial_independence": pipe.age_band_denial_independence(),
-                          "note": "synthetic data; labels drawn independently of denial status, so a large p-value "
-                                  "is expected and is not evidence of fairness"}, indent=2))
+                          "note": "synthetic data; labels are drawn independently of denial status by design, but the store holds "
+                                  "regenerated and repaired batches (see originrates), so report what the p-values show "
+                                  "rather than what was intended. A large p-value is not evidence of fairness"}, indent=2))
         return 0
     if args.cmd == "costshare":
         print(json.dumps({"by_plan": pipe.plan_cost_sharing(),
@@ -143,13 +145,14 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
         return 0
     if args.cmd == "reasonmix":
         print(json.dumps({**pipe.denial_reason_mix_independence(),
-                          "note": "synthetic data; denial reasons are drawn independently of plan, so a large p-value is "
-                                  "expected. A small one would point to a data or generator problem, and a large one is "
-                                  "not evidence of fairness. Check small_cells before trusting the p-value"}, indent=2))
+                          "note": "synthetic data; denial reasons are drawn independently of plan by design; the p-value "
+                                  "describes this store, which holds regenerated batches. A small one would point to a data or "
+                                  "generator problem, and a large one is not evidence of fairness. Check small_cells before trusting the p-value"}, indent=2))
         return 0
     if args.cmd == "batchdrift":
         print(json.dumps({**pipe.batch_denial_homogeneity(),
-                          "note": "synthetic data; each batch is drawn from the same generator, so a large p-value is expected. "
+                          "note": "synthetic data; batches are meant to come from the same generator, but the store holds regenerated and repaired "
+                                  "batches (see originrates), so the result describes this store. "
                                   "About 1 in 20 batches may be flagged by chance; a flag is a prompt to look, not a finding"}, indent=2))
         return 0
     if args.cmd == "trendtest":
@@ -187,6 +190,16 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
         print(json.dumps({"by_weekday": pipe.denials_by_weekday(),
                           "note": "synthetic data; the generator has no weekday effect, so gaps are noise "
                                   "unless large for the volume"}, indent=2))
+        return 0
+    if args.cmd == "stoploss":
+        try:
+            out = pipe.stop_loss_view(args.attachment)
+        except ValueError as e:
+            print(json.dumps({"error": str(e)}))
+            return 2
+        print(json.dumps({**out, "note": "illustrative excess-of-loss view on synthetic data: paid dollars above the attachment "
+                          "point per member across all service months in the store (not annual), batches of different origins "
+                          "are mixed, and the attachment point is a parameter, not a benchmark or a quote"}, indent=2))
         return 0
     if args.cmd == "memberconc":
         print(json.dumps({**pipe.member_paid_concentration(),

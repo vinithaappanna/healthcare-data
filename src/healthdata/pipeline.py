@@ -921,6 +921,30 @@ class Pipeline:
                 break
         return max(0.0, min(1.0, math.exp(-xx + a * math.log(xx) - gln) * h))
 
+    def stop_loss_view(self, attachment: float = 10000.0, min_members: int = 10) -> dict:
+        """Illustrative per-member stop-loss view: for each member, the paid
+        dollars above an `attachment` point, summed over the store (a hypothetical
+        excess-of-loss layer, not a product quote and no money moves). Returns
+        members above the point, their share, the excess dollars, the share of
+        all paid dollars that sit above the point, and the largest member excess.
+        Totals span every service month in the store, so this is not an annual
+        figure, and the store mixes batches of different origins. Returns
+        {"members": n} only below `min_members`, or when nothing was paid.
+        Synthetic data; the attachment point is a parameter, not a benchmark."""
+        if attachment < 0:
+            raise ValueError("attachment must be non-negative")
+        totals: dict[str, float] = {}
+        for row in self.load_store().values():
+            totals[row["member_id"]] = totals.get(row["member_id"], 0.0) + float(row["paid_amount"] or 0)
+        n, grand = len(totals), sum(totals.values())
+        if n < min_members or grand <= 0:
+            return {"members": n}
+        excess = [v - attachment for v in totals.values() if v > attachment]
+        return {"members": n, "attachment": attachment, "members_above": len(excess),
+                "share_members_above": round(len(excess) / n, 4), "excess_paid": round(sum(excess), 2),
+                "share_of_paid_above": round(sum(excess) / grand, 4),
+                "largest_excess": round(max(excess), 2) if excess else 0.0}
+
     def plan_denial_independence(self) -> dict:
         """Chi-square test of independence between plan type and denied/not
         denied. Returns the statistic, degrees of freedom and p-value, or
