@@ -15,7 +15,7 @@
   python scripts/query.py reasonmix     # does the denial-reason mix differ by plan? (chi-square, Cramer V)
   python scripts/query.py batchdrift    # is the denial rate steady across ingest batches? (chi-square)
   python scripts/query.py trendtest     # is the denial rate drifting across service months? (Cochran-Armitage)
-  python scripts/query.py originrates   # denial rate by data-origin family with 95% intervals and a difference test
+  python scripts/query.py originrates [--exact]  # (--exact: per exact origin tag)  # denial rate by data-origin family with 95% intervals and a difference test
   python scripts/query.py originmix     # per service month: claims and denial rate by data-origin family
   python scripts/query.py repeatdenials # members with repeat denials vs independent expectation
   python scripts/query.py pareto       # procedure codes holding the most denied billed dollars
@@ -99,7 +99,8 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
     for name in ("claim", "member", "plan", "procedure", "diagnosis"):
         sub.add_parser(name).add_argument("key")
-    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "batchdrift", "trendtest", "originmix", "originrates", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps"):
+    sub.add_parser("originrates").add_argument("--exact", action="store_true")
+    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "batchdrift", "trendtest", "originmix", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps"):
         sub.add_parser(name)        # whole-store views: no key
     args = parser.parse_args(argv)
     pipe = Pipeline(store or Path(__file__).resolve().parents[2] / "data" / "claims.csv")
@@ -156,7 +157,7 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
                           "a pooled trend that vanishes within families comes from batch mix, not a time effect."}, indent=2))
         return 0
     if args.cmd == "originrates":
-        print(json.dumps({**pipe.origin_family_rates(), "note": BATCH_MIX_NOTE + " A small p-value here means the families "
+        print(json.dumps({**pipe.origin_family_rates(exact=args.exact), "note": BATCH_MIX_NOTE + " A small p-value here means the families "
                           "differ in base rate, which is why pooled monthly rates are not read as time effects."}, indent=2))
         return 0
     if args.cmd == "originmix":

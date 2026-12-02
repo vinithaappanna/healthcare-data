@@ -562,7 +562,7 @@ def test_origin_family_mapping_and_unmixed_store(tmp_path):
     assert [f(None), f(""), f("generated"), f("regenerated-2026-11-21+2026-11-22"), f("x")] == \
         ["generated", "generated", "generated", "regenerated", "other"]
     pipe = Pipeline(tmp_path / "um.csv")
-    assert pipe.origin_mix_by_month() == {"months": [], "mixed": False}
+    assert pipe.origin_mix_by_month() == {"months": [], "mixed": False, "excluded_outcome_selected": 0}
     pipe.ingest([make_valid(f"CLM-U{i:03d}", member_id=f"MBR-{i:04d}", service_date="2026-10-10") for i in range(40)])
     assert pipe.origin_mix_by_month()["mixed"] is False
 
@@ -593,3 +593,42 @@ def test_origin_family_rates_intervals_test_and_guards(tmp_path, capsys):
     one = Pipeline(tmp_path / "one.csv")
     one.ingest([make_valid(f"CLM-O{i:03d}", member_id=f"MBR-{i:04d}") for i in range(40)])
     assert "chi2" not in one.origin_family_rates() and one.origin_family_rates()["families"] == 1
+
+
+def test_origin_rates_exact_separates_regenerations_the_family_lumps(tmp_path, capsys):
+    from healthdata.pipeline import Pipeline
+    pipe = Pipeline(tmp_path / "ex.csv")
+    rows = []
+    for tag, rate in (("regenerated-2026-11-21", 5), ("regenerated-2026-11-23", 20), ("generated", 10)):
+        for i in range(100):
+            rows.append(make_valid(f"CLM-{tag[-2:]}{rate:02d}{i:03d}", member_id=f"MBR-{i:04d}", data_origin=tag,
+                                   **({"status": "denied", "allowed_amount": 0, "paid_amount": 0,
+                                       "denial_reason": "duplicate claim"} if i < rate else {})))
+    pipe.ingest(rows)
+    fam = {r["family"]: r["denial_rate"] for r in pipe.origin_family_rates()["rows"]}
+    assert fam == {"generated": 0.1, "regenerated": 0.125}                       # family split hides the 5% vs 20% gap
+    ex = pipe.origin_family_rates(exact=True)
+    tags = {r["family"]: r["denial_rate"] for r in ex["rows"]}
+    assert tags == {"generated": 0.1, "regenerated-2026-11-21": 0.05, "regenerated-2026-11-23": 0.2}
+    assert ex["df"] == 2 and ex["p_value"] < 0.01
+    assert cli.main(["originrates", "--exact"], store=tmp_path / "ex.csv") == 0
+    assert len(json.loads(capsys.readouterr().out)["rows"]) == 3
+
+
+def test_outcome_selected_tags_are_excluded_from_origin_rate_comparisons(tmp_path):
+    from healthdata.pipeline import Pipeline
+    f = Pipeline.outcome_selected
+    assert [f("regenerated-2026-11-22"), f("regenerated-2026-11-21+2026-11-22"), f("regenerated-2026-11-22+2026-11-23"),
+            f("regenerated-2026-11-21"), f("generated"), f(None)] == [True, True, True, False, False, False]
+    pipe = Pipeline(tmp_path / "os.csv")
+    rows = []
+    for i in range(100):
+        rows.append(make_valid(f"CLM-N{i:03d}", member_id=f"MBR-{i:04d}", data_origin="generated",
+                               **({"status": "denied", "allowed_amount": 0, "paid_amount": 0, "denial_reason": "duplicate claim"} if i < 10 else {})))
+        rows.append(make_valid(f"CLM-S{i:03d}", member_id=f"MBR-{i:04d}", data_origin="regenerated-2026-11-21+2026-11-22",
+                               status="denied", allowed_amount=0, paid_amount=0, denial_reason="not covered"))
+    pipe.ingest(rows)
+    for out in (pipe.origin_family_rates(), pipe.origin_family_rates(exact=True)):
+        assert [r["family"] for r in out["rows"]] == ["generated"] and out["excluded_outcome_selected"] == 100
+    mix = pipe.origin_mix_by_month()
+    assert mix["excluded_outcome_selected"] == 100 and list(mix["months"][0]["families"]) == ["generated"]

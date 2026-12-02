@@ -1313,6 +1313,16 @@ class Pipeline:
                 "small_cells": min_exp < 5, "flagged": flagged}
 
     @staticmethod
+    def outcome_selected(tag: str | None) -> bool:
+        """True for rows whose origin tag includes the 2026-11-22 duplicate-denial
+        repair. That repair only retagged claims that were already denied, so the
+        tag is chosen by the outcome: such groups are denied 100% by construction.
+        Rate comparisons by origin exclude them (and say how many), because
+        including them would measure the repair rule, not the data."""
+        t = tag or ""
+        return t.startswith("regenerated-") and "2026-11-22" in t[len("regenerated-"):].split("+")
+
+    @staticmethod
     def origin_family(tag: str | None) -> str:
         """Coarse data-origin family: "generated" (also blank legacy tags),
         "regenerated" (any regenerated-* tag, including combined tags) or "other"."""
@@ -1327,9 +1337,13 @@ class Pipeline:
         moves with batch mix, not only with time). Months under `min_claims`
         are omitted. Historical rows are never altered; this only describes them."""
         cells: dict[str, dict[str, list[int]]] = {}
+        skipped = 0
         for r in self.load_store().values():
             m = (r["service_date"] or "")[:7]
             if len(m) != 7:
+                continue
+            if self.outcome_selected(r.get("data_origin")):
+                skipped += 1
                 continue
             c = cells.setdefault(m, {}).setdefault(self.origin_family(r.get("data_origin")), [0, 0])
             c[0] += 1
@@ -1345,7 +1359,7 @@ class Pipeline:
         fams = sorted({f for r in rows for f in r["families"]})
         mixed = any(max(r["families"].get(f, {}).get("share", 0.0) for r in rows)
                     - min(r["families"].get(f, {}).get("share", 0.0) for r in rows) > 0.5 for f in fams) if rows else False
-        return {"months": rows, "mixed": mixed}
+        return {"months": rows, "mixed": mixed, "excluded_outcome_selected": skipped}
 
     def denial_trend_test(self, min_claims: int = 30, family: str | None = None) -> dict:
         """Is the denial rate drifting up or down across service months?
@@ -1362,7 +1376,8 @@ class Pipeline:
         months: dict[str, list[int]] = {}
         for r in self.load_store().values():
             m = (r["service_date"] or "")[:7]
-            if family is not None and self.origin_family(r.get("data_origin")) != family:
+            if family is not None and (self.origin_family(r.get("data_origin")) != family
+                                       or self.outcome_selected(r.get("data_origin"))):
                 continue
             if len(m) == 7:
                 c = months.setdefault(m, [0, 0])
@@ -1386,16 +1401,26 @@ class Pipeline:
                 "pooled_rate": round(p, 4), "z": round(z, 3), "p_value": round(math.erfc(abs(z) / math.sqrt(2)), 4),
                 "slope_pp_per_month": round(100 * sxy / sxx, 3)}
 
-    def origin_family_rates(self, min_claims: int = 30) -> dict:
+    def origin_family_rates(self, min_claims: int = 30, exact: bool = False) -> dict:
         """Denial rate per data-origin family with a 95% Wilson interval, and a
         chi-square test of whether the rate differs across families (families
         under `min_claims` claims are left out). This is the check behind the
         batch-mix caveat on monthly views: if families differ, a monthly rate
         moves with the mix of batches. Returns {"families": n} with no statistic
-        when fewer than two families qualify or nothing varies."""
+        when fewer than two families qualify or nothing varies. With exact=True
+        the groups are the exact data_origin tags instead of the coarse families
+        (blank legacy tags count as "generated"), which separates regenerations
+        that the family split lumps together. Rows whose tag was assigned by
+        outcome (see outcome_selected) are excluded and counted in
+        `excluded_outcome_selected`."""
         agg: dict[str, list[int]] = {}
+        skipped = 0
         for r in self.load_store().values():
-            c = agg.setdefault(self.origin_family(r.get("data_origin")), [0, 0])
+            if self.outcome_selected(r.get("data_origin")):
+                skipped += 1
+                continue
+            key = ((r.get("data_origin") or "generated").strip() or "generated") if exact else self.origin_family(r.get("data_origin"))
+            c = agg.setdefault(key, [0, 0])
             c[0] += 1
             c[1] += r["status"] == "denied"
         use = {f: v for f, v in agg.items() if v[0] >= min_claims}
@@ -1411,13 +1436,13 @@ class Pipeline:
         total = sum(v[0] for v in use.values())
         denied = sum(v[1] for v in use.values())
         if len(use) < 2 or denied in (0, total):
-            return {"families": len(use), "rows": rows}
+            return {"families": len(use), "rows": rows, "excluded_outcome_selected": skipped}
         p = denied / total
         stat = sum((obs - exp) ** 2 / exp for n, d in use.values()
                    for obs, exp in ((d, n * p), (n - d, n * (1 - p))))
         df = len(use) - 1
         return {"families": len(use), "rows": rows, "chi2": round(stat, 3), "df": df,
-                "p_value": round(self.chi2_sf(stat, df), 4)}
+                "p_value": round(self.chi2_sf(stat, df), 4), "excluded_outcome_selected": skipped}
 
     def denial_trend_stratified(self, min_claims: int = 30) -> dict:
         """Pooled denial trend next to the trend within each data-origin family,
