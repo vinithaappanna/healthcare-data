@@ -15,6 +15,7 @@
   python scripts/query.py reasonmix     # does the denial-reason mix differ by plan? (chi-square, Cramer V)
   python scripts/query.py batchdrift    # is the denial rate steady across ingest batches? (chi-square)
   python scripts/query.py trendtest     # is the denial rate drifting across service months? (Cochran-Armitage)
+  python scripts/query.py originmix     # per service month: claims and denial rate by data-origin family
   python scripts/query.py repeatdenials # members with repeat denials vs independent expectation
   python scripts/query.py pareto       # procedure codes holding the most denied billed dollars
   python scripts/query.py denialmatrix # denial rate by plan x age band (thin cells hidden)
@@ -87,12 +88,17 @@ def diagnosis_summary(pipe: Pipeline, code: str) -> dict | None:
     return _code_summary(pipe, "diagnosis_code", code)
 
 
+BATCH_MIX_NOTE = ("Service months are filled unevenly by ingest batches from different data origins (see `origins`, "
+                  "`originmix`), and origins can have different base rates, so a monthly rate is descriptive and "
+                  "does not show a time effect. Historical rows are preserved, not regenerated.")
+
+
 def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
     for name in ("claim", "member", "plan", "procedure", "diagnosis"):
         sub.add_parser(name).add_argument("key")
-    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "batchdrift", "trendtest", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps"):
+    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "batchdrift", "trendtest", "originmix", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps"):
         sub.add_parser(name)        # whole-store views: no key
     args = parser.parse_args(argv)
     pipe = Pipeline(store or Path(__file__).resolve().parents[2] / "data" / "claims.csv")
@@ -145,10 +151,11 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
                                   "About 1 in 20 batches may be flagged by chance; a flag is a prompt to look, not a finding"}, indent=2))
         return 0
     if args.cmd == "trendtest":
-        print(json.dumps({**pipe.denial_trend_test(),
-                          "note": "synthetic data with no time trend built in. A small p-value does not mean a real trend: service months are "
-                                  "filled unevenly by ingest batches from different data origins (see `origins`), so a drift "
-                                  "here can come from batch mix. It shows direction, not cause"}, indent=2))
+        print(json.dumps({**pipe.denial_trend_stratified(), "note": BATCH_MIX_NOTE + " Compare pooled with by_family: "
+                          "a pooled trend that vanishes within families comes from batch mix, not a time effect."}, indent=2))
+        return 0
+    if args.cmd == "originmix":
+        print(json.dumps({**pipe.origin_mix_by_month(), "note": BATCH_MIX_NOTE}, indent=2))
         return 0
     if args.cmd == "repeatdenials":
         print(json.dumps({**pipe.repeat_denial_clustering(),
@@ -158,7 +165,7 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     if args.cmd == "pam":
         print(json.dumps({"months": pipe.paid_per_active_member_by_month(),
                           "note": "synthetic data; no enrollment table, so this is paid per member with a claim, "
-                                  "not true PMPM, and recent months may be incomplete"}, indent=2))
+                                  "not true PMPM, and recent months may be incomplete. " + BATCH_MIX_NOTE}, indent=2))
         return 0
     if args.cmd == "dxintervals":
         print(json.dumps({"diagnoses": pipe.diagnosis_denial_intervals(),

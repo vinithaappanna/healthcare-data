@@ -1,12 +1,12 @@
 # Healthcare Data - claims pipeline report
 
-Generated 2026-12-02 04:09 UTC. All data is synthetic - no real member, patient or plan information.
+Generated 2026-12-02 04:12 UTC. All data is synthetic - no real member, patient or plan information.
 
 **8360 claims** in store. Billed $20,550,166, paid $11,700,380, denied 1109 overall.
 
 ## Monthly financials
 
-Monthly counts here are shaped by the synthetic generator (daily batches spread service dates over the trailing 90 days; months before that are a sparse backfill), not evidence of utilization trends.
+Monthly counts here are shaped by the synthetic generator (daily batches spread service dates over the trailing 90 days; months before that are a sparse backfill), not evidence of utilization trends. Months are also filled by batches from different data origins with different base rates, so a monthly rate is descriptive, not a time effect (see the origin table).
 
 | Month | Claims | Billed | Allowed | Paid | Denial rate |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -45,6 +45,34 @@ Share of stored claims per service month. Generator-shaped: new batches spread d
 | 2026-10 (largest) | 2676 | 32.0% |
 | 2026-11 | 2007 | 24.0% |
 | 2026-12 | 2 | 0.0% |
+
+## Service months by data origin
+
+Claims and denial rate per month split by data-origin family (months under 30 claims omitted). Origins differ in base rate, so a change in a monthly rate can come from the mix of batches rather than from time. Historical rows are preserved as ingested.
+
+| Month | Origin family | Claims | Share of month | Denial rate |
+| --- | --- | ---: | ---: | ---: |
+| 2025-12 | generated | 1 | 2.3% | 0.0% |
+| 2025-12 | regenerated | 43 | 97.7% | 9.3% |
+| 2026-01 | regenerated | 31 | 100.0% | 0.0% |
+| 2026-02 | regenerated | 32 | 100.0% | 12.5% |
+| 2026-03 | generated | 1 | 2.2% | 0.0% |
+| 2026-03 | regenerated | 44 | 97.8% | 11.4% |
+| 2026-04 | generated | 2 | 4.2% | 0.0% |
+| 2026-04 | regenerated | 46 | 95.8% | 8.7% |
+| 2026-05 | generated | 2 | 4.7% | 50.0% |
+| 2026-05 | regenerated | 41 | 95.3% | 9.8% |
+| 2026-06 | regenerated | 46 | 100.0% | 15.2% |
+| 2026-07 | generated | 1 | 2.1% | 100.0% |
+| 2026-07 | regenerated | 46 | 97.9% | 6.5% |
+| 2026-08 | generated | 100 | 15.5% | 10.0% |
+| 2026-08 | regenerated | 546 | 84.5% | 12.3% |
+| 2026-09 | generated | 1077 | 40.3% | 12.3% |
+| 2026-09 | regenerated | 1598 | 59.7% | 14.0% |
+| 2026-10 | generated | 1071 | 40.0% | 14.8% |
+| 2026-10 | regenerated | 1605 | 60.0% | 13.8% |
+| 2026-11 | generated | 966 | 48.1% | 14.0% |
+| 2026-11 | regenerated | 1041 | 51.9% | 12.2% |
 
 ## Top diagnoses by paid amount
 
@@ -215,7 +243,7 @@ Mean claim-level paid/allowed and allowed/billed among claims with a positive al
 
 ## Denial-rate outliers (plan x month)
 
-Cells whose denial rate is at least 2 standard errors from the overall rate (cells under 20 claims skipped). A statistical screen on synthetic data, not a finding. Monthly counts here are shaped by the synthetic generator (daily batches spread service dates over the trailing 90 days; months before that are a sparse backfill), not evidence of utilization trends.
+Cells whose denial rate is at least 2 standard errors from the overall rate (cells under 20 claims skipped). A statistical screen on synthetic data, not a finding. Monthly counts here are shaped by the synthetic generator (daily batches spread service dates over the trailing 90 days; months before that are a sparse backfill), not evidence of utilization trends. Months are also filled by batches from different data origins with different base rates, so a monthly rate is descriptive, not a time effect (see the origin table).
 
 No plan/month cells outside the screen.
 
@@ -455,7 +483,7 @@ Age band is a synthetic per-member label with no clinical or benefit realism; di
 
 ## Month-over-month trend (last 6 complete months)
 
-Monthly counts here are shaped by the synthetic generator (daily batches spread service dates over the trailing 90 days; months before that are a sparse backfill), not evidence of utilization trends.
+Monthly counts here are shaped by the synthetic generator (daily batches spread service dates over the trailing 90 days; months before that are a sparse backfill), not evidence of utilization trends. Months are also filled by batches from different data origins with different base rates, so a monthly rate is descriptive, not a time effect (see the origin table).
 
 | Month | Claims | Paid | Denial rate |
 | --- | ---: | ---: | ---: |

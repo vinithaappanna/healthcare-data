@@ -526,3 +526,54 @@ def test_denial_trend_test_flat_series_and_guards(tmp_path):
     out = pipe.denial_trend_test()
     assert out["z"] == 0.0 and out["p_value"] == 1.0 and out["slope_pp_per_month"] == 0.0
     assert pipe.denial_trend_test(min_claims=60) == {"months": 0}      # every month under the floor
+
+
+def _confounded_store(tmp_path):
+    """Early months are all 'regenerated' at 7% denied, later months all 'generated' at 14%.
+    Neither family has any trend, but pooled over months the rate rises."""
+    from healthdata.pipeline import Pipeline
+    pipe = Pipeline(tmp_path / "cf.csv")
+    rows = []
+    for mi in range(1, 7):
+        fam, rate = ("regenerated-2026-11-21", 7) if mi <= 3 else ("generated", 14)
+        for i in range(100):
+            rows.append(make_valid(f"CLM-C{mi}{i:03d}", member_id=f"MBR-{i:04d}", service_date=f"2026-0{mi}-10", data_origin=fam,
+                                   **({"status": "denied", "allowed_amount": 0, "paid_amount": 0,
+                                       "denial_reason": "duplicate claim"} if i < rate else {})))
+    pipe.ingest(rows)
+    return pipe
+
+
+def test_pooled_trend_is_batch_mix_and_vanishes_within_origin_families(tmp_path):
+    pipe = _confounded_store(tmp_path)
+    out = pipe.denial_trend_stratified()
+    assert out["pooled"]["p_value"] < 0.05 and out["pooled"]["slope_pp_per_month"] > 1       # looks like a time trend
+    assert out["origin_mixed"] is True
+    for fam in ("generated", "regenerated"):
+        assert out["by_family"][fam]["slope_pp_per_month"] == 0.0 and out["by_family"][fam]["p_value"] == 1.0
+    mix = pipe.origin_mix_by_month()
+    assert mix["mixed"] and mix["months"][0]["families"] == {"regenerated": {"claims": 100, "share": 1.0, "denial_rate": 0.07}}
+    assert mix["months"][-1]["families"]["generated"]["denial_rate"] == 0.14
+
+
+def test_origin_family_mapping_and_unmixed_store(tmp_path):
+    from healthdata.pipeline import Pipeline
+    f = Pipeline.origin_family
+    assert [f(None), f(""), f("generated"), f("regenerated-2026-11-21+2026-11-22"), f("x")] == \
+        ["generated", "generated", "generated", "regenerated", "other"]
+    pipe = Pipeline(tmp_path / "um.csv")
+    assert pipe.origin_mix_by_month() == {"months": [], "mixed": False}
+    pipe.ingest([make_valid(f"CLM-U{i:03d}", member_id=f"MBR-{i:04d}", service_date="2026-10-10") for i in range(40)])
+    assert pipe.origin_mix_by_month()["mixed"] is False
+
+
+def test_temporal_commands_and_report_carry_the_batch_mix_caveat(tmp_path, capsys):
+    from healthdata import report
+    pipe = _confounded_store(tmp_path)
+    for cmd in ("trendtest", "originmix", "pam"):
+        assert cli.main([cmd], store=tmp_path / "cf.csv") == 0
+        note = json.loads(capsys.readouterr().out)["note"]
+        assert "data origins" in note and "not a time effect" in note.replace("does not show a time effect", "not a time effect")
+    assert "descriptive, not a time effect" in report.MONTH_NOTE
+    md = report.render_markdown([], [], [], 0, origin_mix=pipe.origin_mix_by_month())
+    assert "## Service months by data origin" in md and "The mix shifts a lot" in md and "| 2026-01 | regenerated | 100 |" in md

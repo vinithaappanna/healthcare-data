@@ -89,6 +89,7 @@ def main(root: Path | None = None, report_only: bool = False) -> int:
                                discounts=pipe.procedure_discounts(),
                                diagnoses=pipe.diagnosis_summary(),
                                month_dist=pipe.month_distribution(),
+                               origin_mix=pipe.origin_mix_by_month(),
                                age_denials=pipe.denials_by_age_band(),
                                member_denials=pipe.member_denial_experience(),
                                plan_intervals=pipe.plan_denial_intervals(),

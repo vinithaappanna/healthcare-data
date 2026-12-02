@@ -1312,18 +1312,58 @@ class Pipeline:
                 "p_value": round(self.chi2_sf(stat, df), 4), "min_expected": round(min_exp, 2),
                 "small_cells": min_exp < 5, "flagged": flagged}
 
-    def denial_trend_test(self, min_claims: int = 30) -> dict:
+    @staticmethod
+    def origin_family(tag: str | None) -> str:
+        """Coarse data-origin family: "generated" (also blank legacy tags),
+        "regenerated" (any regenerated-* tag, including combined tags) or "other"."""
+        t = (tag or "generated").strip() or "generated"
+        return "generated" if t == "generated" else "regenerated" if t.startswith("regenerated") else "other"
+
+    def origin_mix_by_month(self, min_claims: int = 30) -> dict:
+        """Per service month: claims and denial rate by origin family, so a
+        monthly rate is never read without knowing which generator regime filled
+        the month. `mixed` is True when the family shares across the listed
+        months span more than 50 points for some family (the monthly rate then
+        moves with batch mix, not only with time). Months under `min_claims`
+        are omitted. Historical rows are never altered; this only describes them."""
+        cells: dict[str, dict[str, list[int]]] = {}
+        for r in self.load_store().values():
+            m = (r["service_date"] or "")[:7]
+            if len(m) != 7:
+                continue
+            c = cells.setdefault(m, {}).setdefault(self.origin_family(r.get("data_origin")), [0, 0])
+            c[0] += 1
+            c[1] += r["status"] == "denied"
+        rows = []
+        for m in sorted(cells):
+            n = sum(v[0] for v in cells[m].values())
+            if n < min_claims:
+                continue
+            rows.append({"month": m, "claims": n,
+                         "families": {f: {"claims": v[0], "share": round(v[0] / n, 4), "denial_rate": round(v[1] / v[0], 4)}
+                                      for f, v in sorted(cells[m].items())}})
+        fams = sorted({f for r in rows for f in r["families"]})
+        mixed = any(max(r["families"].get(f, {}).get("share", 0.0) for r in rows)
+                    - min(r["families"].get(f, {}).get("share", 0.0) for r in rows) > 0.5 for f in fams) if rows else False
+        return {"months": rows, "mixed": mixed}
+
+    def denial_trend_test(self, min_claims: int = 30, family: str | None = None) -> dict:
         """Is the denial rate drifting up or down across service months?
         Cochran-Armitage trend test with months scored 0, 1, 2... in calendar
         order (months with fewer than `min_claims` claims are left out, which can
         make the spacing uneven), plus the weighted slope in percentage points
         per month. Two-sided p-value from the normal approximation. Returns
         {"months": n} with no statistic when fewer than three months qualify or
-        nothing varies. The generator has no time trend, so a small p-value would
-        point to a data or generator problem. A trend test says nothing about why."""
+        nothing varies. Pass `family` ("generated", "regenerated", "other") to test
+        within one origin family only. The pooled test mixes data origins that can
+        have different base rates, so a pooled trend is a descriptive rate change,
+        not a time effect; compare it with the per-family result
+        (denial_trend_stratified). A trend test says nothing about why."""
         months: dict[str, list[int]] = {}
         for r in self.load_store().values():
             m = (r["service_date"] or "")[:7]
+            if family is not None and self.origin_family(r.get("data_origin")) != family:
+                continue
             if len(m) == 7:
                 c = months.setdefault(m, [0, 0])
                 c[0] += 1
@@ -1345,6 +1385,16 @@ class Pipeline:
         return {"months": len(use), "first": use[0][0], "last": use[-1][0], "claims": total,
                 "pooled_rate": round(p, 4), "z": round(z, 3), "p_value": round(math.erfc(abs(z) / math.sqrt(2)), 4),
                 "slope_pp_per_month": round(100 * sxy / sxx, 3)}
+
+    def denial_trend_stratified(self, min_claims: int = 30) -> dict:
+        """Pooled denial trend next to the trend within each data-origin family,
+        plus the monthly origin mix. If the pooled trend is significant but the
+        per-family trends are not, the movement comes from batch mix."""
+        mix = self.origin_mix_by_month(min_claims)
+        fams = sorted({f for r in mix["months"] for f in r["families"]})
+        return {"pooled": self.denial_trend_test(min_claims),
+                "by_family": {f: self.denial_trend_test(min_claims, family=f) for f in fams},
+                "origin_mixed": mix["mixed"]}
 
     def age_band_costs(self) -> list[dict]:
         """Claims, average paid per claim and denial rate by age band, in

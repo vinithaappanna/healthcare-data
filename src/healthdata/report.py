@@ -11,7 +11,8 @@ import matplotlib.pyplot as plt
 
 MONTH_NOTE = ("Monthly counts here are shaped by the synthetic generator (daily batches spread service "
               "dates over the trailing 90 days; months before that are a sparse backfill), not evidence "
-              "of utilization trends.")
+              "of utilization trends. Months are also filled by batches from different data origins with "
+              "different base rates, so a monthly rate is descriptive, not a time effect (see the origin table).")
 
 
 def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
@@ -52,6 +53,7 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                     dx_proc_pairs: list[dict] | None = None,
                     reasons_by_month: list[dict] | None = None,
                     month_dist: list[dict] | None = None,
+                    origin_mix: dict | None = None,
                     age_denials: list[dict] | None = None,
                     member_denials: dict | None = None,
                     plan_intervals: list[dict] | None = None,
@@ -92,6 +94,16 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
         for m in month_dist:
             star = " (largest)" if m["largest"] else ""
             lines.append(f"| {m['month']}{star} | {m['claims']} | {m['share']:.1%} |")
+    if origin_mix and origin_mix.get("months"):
+        lines += ["", "## Service months by data origin", "",
+                  "Claims and denial rate per month split by data-origin family (months under 30 claims omitted). "
+                  "Origins differ in base rate, so a change in a monthly rate can come from the mix of batches "
+                  "rather than from time. " + ("The mix shifts a lot across these months. " if origin_mix.get("mixed") else "")
+                  + "Historical rows are preserved as ingested.", "",
+                  "| Month | Origin family | Claims | Share of month | Denial rate |", "| --- | --- | ---: | ---: | ---: |"]
+        for m in origin_mix["months"]:
+            for fam, v in m["families"].items():
+                lines.append(f"| {m['month']} | {fam} | {v['claims']} | {v['share']:.1%} | {v['denial_rate']:.1%} |")
     if diagnoses:
         lines += ["", "## Top diagnoses by paid amount", "",
                   "Illustrative code list, not authoritative coding; synthetic data.", "",
