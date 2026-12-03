@@ -201,6 +201,25 @@ def check_data_origin(rows: list[dict]) -> list[str]:
     return issues
 
 
+REPAIR_TAG_DAY = "2026-11-22"   # the duplicate-denial repair, applied only to rows already denied as duplicates
+
+
+def check_repair_provenance(rows: list[dict]) -> list[str]:
+    """Provenance invariant for the 2026-11-22 repair: it only touched claims that
+    were denied (unsupported "duplicate claim" denials, whose reason was
+    reassigned while the status stayed denied), so every row carrying that tag
+    must have status denied. A tagged row that is not denied means history was
+    edited or retagged outside the repair, and the origin-rate comparisons that
+    exclude the tag (originrates, originmix) would be wrong without anyone noticing."""
+    issues = []
+    for r in rows:
+        tag = r.get("data_origin") or ""
+        if tag.startswith("regenerated-") and REPAIR_TAG_DAY in tag[len("regenerated-"):].split("+"):
+            if r.get("status") != "denied":
+                issues.append(f"{r.get('claim_id', '?')}: carries the {REPAIR_TAG_DAY} repair tag but status is {r.get('status')!r}, not denied")
+    return issues
+
+
 CHECKS = [
     ("amount consistency", check_amount_consistency),
     ("denial reasons", check_denial_reasons),
@@ -214,6 +233,7 @@ CHECKS = [
     ("service month concentration", check_month_concentration),
     ("status vocabulary and ids", check_status_vocabulary),
     ("data origin tags", check_data_origin),
+    ("repair tag provenance", check_repair_provenance),
 ]
 
 

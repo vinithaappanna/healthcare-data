@@ -255,3 +255,16 @@ def test_data_origin_gate_flags_each_problem_and_accepts_valid_tags():
     got = check_data_origin([{"claim_id": c, "data_origin": t} for c, t in bad])
     assert [g.split(":")[0] for g in got] == ["M", "E", "X", "D", "O", "U"]
     assert "missing" in got[0] and "malformed" in got[2] and "invalid date" in got[3] and "ascending" in got[4]
+
+
+def test_repair_provenance_flags_repair_tag_on_rows_the_repair_never_touches():
+    from healthdata import quality
+    ok = {"claim_id": "A", "status": "denied", "denial_reason": "coding error", "data_origin": "regenerated-2026-11-21+2026-11-22"}
+    other_tag = {"claim_id": "B", "status": "paid", "denial_reason": "", "data_origin": "regenerated-2026-11-21"}
+    untagged = {"claim_id": "C", "status": "paid", "denial_reason": "", "data_origin": "generated"}
+    bad_paid = {"claim_id": "D", "status": "paid", "denial_reason": "", "data_origin": "regenerated-2026-11-22"}
+    bad_two = {"claim_id": "E", "status": "paid", "denial_reason": "", "data_origin": "regenerated-2026-11-22+2026-11-23"}
+    assert quality.check_repair_provenance([ok, other_tag, untagged]) == []
+    out = quality.check_repair_provenance([ok, bad_paid, bad_two])
+    assert [i.split(":")[0] for i in out] == ["D", "E"]
+    assert quality.check_repair_provenance([{"claim_id": "F"}]) == []     # missing tag is check_data_origin's job
