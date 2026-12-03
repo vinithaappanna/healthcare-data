@@ -819,6 +819,30 @@ class Pipeline:
         rows.sort(key=lambda x: (-x["billed"], x["reason"]))
         return rows
 
+    def appeal_scenario(self, rates: tuple[float, ...] = (0.05, 0.10, 0.20, 0.30),
+                        exclude_reasons: tuple[str, ...] = ()) -> dict:
+        """Hypothetical sensitivity table: if a share of denied claims were
+        overturned on review, how many billed dollars would that touch? Each
+        rate is applied uniformly to denied billed dollars (reasons in
+        `exclude_reasons` are left out and listed). A scenario for sizing a
+        review queue, not a prediction: real overturn rates differ by reason
+        and payer process, and billed dollars are not paid dollars. Rates must
+        be between 0 and 1. Synthetic data; nothing is appealed or paid."""
+        for r in rates:
+            if not 0 <= r <= 1:
+                raise ValueError("rates must be between 0 and 1")
+        skip = set(exclude_reasons)
+        claims, billed = 0, 0.0
+        for row in self.load_store().values():
+            if row.get("status") != "denied" or (row.get("denial_reason") or "unspecified") in skip:
+                continue
+            claims += 1
+            billed += float(row["billed_amount"] or 0)
+        return {"denied_claims_in_scope": claims, "denied_billed_in_scope": round(billed, 2),
+                "excluded_reasons": sorted(skip),
+                "scenarios": [{"overturn_rate": r, "claims_touched": round(claims * r, 1),
+                               "billed_touched": round(billed * r, 2)} for r in sorted(rates)]}
+
     def repeat_denial_members(self, min_denials: int = 3, top: int = 5) -> list[dict]:
         """Synthetic member ids with at least min_denials denied claims, most
         denials first, with their denial rate. A starting point for an

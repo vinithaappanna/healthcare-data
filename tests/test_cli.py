@@ -663,3 +663,28 @@ def test_independence_notes_no_longer_claim_a_large_p_is_expected(capsys):
         assert "is expected" not in note and "regenerated" in note
     import inspect
     assert "is the expected result" not in inspect.getsource(report)
+
+
+def test_appeal_scenario_applies_rates_to_denied_billed_and_honors_exclusions(tmp_path, capsys):
+    import json as _json
+    import pytest
+    from healthdata import cli
+    from healthdata.pipeline import Pipeline
+    store = tmp_path / "a.csv"
+    pipe = Pipeline(store)
+    den = {"status": "denied", "allowed_amount": 0, "paid_amount": 0}
+    pipe.ingest([make_valid("CLM-00001-000001", billed_amount=100, **den, denial_reason="Duplicate claim"),
+                 make_valid("CLM-00002-000001", billed_amount=300, **den, denial_reason="Coding error"),
+                 make_valid("CLM-00003-000001", billed_amount=999)])      # paid claim: out of scope
+    out = pipe.appeal_scenario((0.5, 0.1))
+    assert out["denied_claims_in_scope"] == 2 and out["denied_billed_in_scope"] == 400.0
+    assert [s["overturn_rate"] for s in out["scenarios"]] == [0.1, 0.5]
+    assert out["scenarios"][1] == {"overturn_rate": 0.5, "claims_touched": 1.0, "billed_touched": 200.0}
+    ex = pipe.appeal_scenario((0.5,), ("Duplicate claim",))
+    assert ex["denied_billed_in_scope"] == 300.0 and ex["excluded_reasons"] == ["Duplicate claim"]
+    with pytest.raises(ValueError):
+        pipe.appeal_scenario((1.5,))
+    assert cli.main(["appealscenario", "--rates", "0.2", "--exclude", "Coding error"], store=store) == 0
+    o = _json.loads(capsys.readouterr().out)
+    assert o["denied_billed_in_scope"] == 100.0 and "assumptions, not predictions" in o["note"]
+    assert cli.main(["appealscenario", "--rates", "2"], store=store) == 2

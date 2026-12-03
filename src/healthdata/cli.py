@@ -99,6 +99,7 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
     for name in ("claim", "member", "plan", "procedure", "diagnosis"):
         sub.add_parser(name).add_argument("key")
+    ap_ = sub.add_parser("appealscenario"); ap_.add_argument("--rates", default="0.05,0.1,0.2,0.3"); ap_.add_argument("--exclude", action="append", default=[])
     sub.add_parser("stoploss").add_argument("--attachment", type=float, default=10000.0)
     sub.add_parser("originrates").add_argument("--exact", action="store_true")
     for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "batchdrift", "trendtest", "originmix", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps"):
@@ -190,6 +191,15 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
         print(json.dumps({"by_weekday": pipe.denials_by_weekday(),
                           "note": "synthetic data; the generator has no weekday effect, so gaps are noise "
                                   "unless large for the volume"}, indent=2))
+        return 0
+    if args.cmd == "appealscenario":
+        try:
+            out = pipe.appeal_scenario(tuple(float(x) for x in args.rates.split(",")), tuple(args.exclude))
+        except ValueError as e:
+            print(json.dumps({"error": str(e)}))
+            return 2
+        print(json.dumps({**out, "note": "hypothetical sizing of a review queue on synthetic data: the overturn rates are "
+                          "assumptions, not predictions; billed dollars are not paid dollars; nothing is appealed or paid"}, indent=2))
         return 0
     if args.cmd == "stoploss":
         try:
