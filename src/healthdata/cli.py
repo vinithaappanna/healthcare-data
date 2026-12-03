@@ -169,8 +169,10 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
         return 0
     if args.cmd == "repeatdenials":
         print(json.dumps({**pipe.repeat_denial_clustering(),
-                          "note": "synthetic data; repeat members above the independent expectation would suggest "
-                                  "clustering, at or below it is consistent with chance"}, indent=2))
+                          "note": "synthetic data; compares repeat members with an independence benchmark at the store-wide rate. "
+                                  "The store mixes batches with different denial rates (see originrates), which alone can raise "
+                                  "repeat members above the benchmark, so a positive z is a prompt to look and not evidence "
+                                  "that members differ"}, indent=2))
         return 0
     if args.cmd == "pam":
         print(json.dumps({"months": pipe.paid_per_active_member_by_month(),

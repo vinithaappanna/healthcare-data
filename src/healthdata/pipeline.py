@@ -1132,8 +1132,13 @@ class Pipeline:
         and the share of all denials those repeat members account for. Also
         compares against what independent denials would give (binomial with the
         store-wide denial rate), so clustering is not read into random noise.
-        Synthetic data; the generator denies claims independently, so repeat
-        members are expected at about the independent rate."""
+        Also returns `z`, observed minus expected repeat members over the
+        standard deviation of that count under independence (members treated as
+        independent, one store-wide rate), or None when that variance is zero.
+        The store-wide rate mixes batches with different denial rates (see
+        originrates), which by itself can push repeat members above the
+        independent figure, so a positive z is a prompt to look and does not
+        show members differ. Synthetic data."""
         per: dict[str, list[int]] = {}
         for r in self.load_store().values():
             c = per.setdefault(r["member_id"], [0, 0])
@@ -1147,17 +1152,21 @@ class Pipeline:
         p = denials / claims
         repeat = [c for c in per.values() if c[1] >= min_denials]
         expected = 0.0
+        variance = 0.0
         for n, _ in per.values():
             q = 1.0
             for k in range(min_denials):
                 from math import comb
                 q -= comb(n, k) * p ** k * (1 - p) ** (n - k)
-            expected += max(q, 0.0)
+            q = min(max(q, 0.0), 1.0)
+            expected += q
+            variance += q * (1 - q)
         return {"members": len(per), "with_denial": sum(1 for c in per.values() if c[1]),
                 "repeat_members": len(repeat),
                 "repeat_denial_share": round(sum(c[1] for c in repeat) / denials, 4) if denials else 0.0,
                 "expected_repeat_members": round(expected, 1), "denial_rate": round(p, 4),
-                "min_denials": min_denials}
+                "min_denials": min_denials,
+                "z": round((len(repeat) - expected) / variance ** 0.5, 2) if variance > 0 else None}
 
     def procedure_summary(self, top: int = 5) -> list[dict]:
         """Top procedure codes by total paid, with claim count, average billed

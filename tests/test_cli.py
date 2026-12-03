@@ -449,7 +449,7 @@ def test_repeat_denial_clustering_counts_and_expectation(tmp_path, capsys):
     # P(>=2 denials) at p=.6: n=2 -> .36, n=2 -> .36, n=1 -> 0
     assert out["expected_repeat_members"] == 0.7
     assert cli.main(["repeatdenials"], store=tmp_path / "rep.csv") == 0
-    assert "chance" in json.loads(capsys.readouterr().out)["note"]
+    assert "independence benchmark" in json.loads(capsys.readouterr().out)["note"]
 
 
 def test_repeat_denial_clustering_empty_store(tmp_path):
@@ -688,3 +688,24 @@ def test_appeal_scenario_applies_rates_to_denied_billed_and_honors_exclusions(tm
     o = _json.loads(capsys.readouterr().out)
     assert o["denied_billed_in_scope"] == 100.0 and "assumptions, not predictions" in o["note"]
     assert cli.main(["appealscenario", "--rates", "2"], store=store) == 2
+
+
+def test_repeat_denial_clustering_z_and_caveat(tmp_path, capsys):
+    import json as _json
+    from healthdata import cli
+    from healthdata.pipeline import Pipeline
+    store = tmp_path / "z.csv"
+    pipe = Pipeline(store)
+    den = {"status": "denied", "allowed_amount": 0, "paid_amount": 0, "denial_reason": "coding error"}
+    rows = []
+    for i, m in enumerate(("MBR-0001", "MBR-0002", "MBR-0003", "MBR-0004")):
+        for j in range(2):
+            rows.append(make_valid(f"CLM-{i + 1:05d}-{j:06d}", member_id=m, **(den if i == 0 else {})))
+    pipe.ingest(rows)
+    out = pipe.repeat_denial_clustering()
+    assert out["repeat_members"] == 1 and out["expected_repeat_members"] == 0.2   # 4 * 0.25**2
+    assert out["z"] == 1.55                                                        # (1 - 0.25) / sqrt(4 * 0.0625 * 0.9375)
+    assert cli.main(["repeatdenials"], store=store) == 0
+    note = _json.loads(capsys.readouterr().out)["note"]
+    assert "positive z is a prompt to look" in note and "originrates" in note
+    assert Pipeline(tmp_path / "empty.csv").repeat_denial_clustering()["members"] == 0
