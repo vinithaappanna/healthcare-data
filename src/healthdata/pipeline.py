@@ -26,11 +26,25 @@ def validate(claim: dict) -> list[str]:
     for field in REQUIRED:
         if not claim.get(field):
             problems.append(f"missing {field}")
+    import math
     try:
-        if float(claim.get("billed_amount", 0)) < 0:
+        billed = float(claim.get("billed_amount", 0))
+        if not math.isfinite(billed):
+            problems.append("billed_amount not finite")      # nan/inf would pass a < 0 test and poison every sum
+        elif billed < 0:
             problems.append("negative billed_amount")
     except (TypeError, ValueError):
         problems.append("billed_amount not numeric")
+    for field in ("allowed_amount", "paid_amount"):
+        try:
+            v = float(claim.get(field) or 0)
+        except (TypeError, ValueError):
+            problems.append(f"{field} not numeric")
+            continue
+        if not math.isfinite(v):
+            problems.append(f"{field} not finite")
+        elif v < 0:
+            problems.append(f"negative {field}")
     if claim.get("status") and claim["status"] not in VALID_STATUSES:
         problems.append(f"unknown status {claim['status']!r}")
     if claim.get("status") == "denied" and not claim.get("denial_reason"):

@@ -3,6 +3,7 @@ strings; empty means pass. Daily runs fail loudly on any issue."""
 from __future__ import annotations
 
 import datetime as dt
+import math
 import re
 from pathlib import Path
 
@@ -22,6 +23,9 @@ def check_amount_consistency(rows: list[dict]) -> list[str]:
             paid = float(row["paid_amount"] or 0)
         except (TypeError, ValueError):
             issues.append(f"{row['claim_id']}: non-numeric amounts")
+            continue
+        if not all(math.isfinite(x) for x in (billed, allowed, paid)):
+            issues.append(f"{row['claim_id']}: non-finite amounts")      # nan/inf slip past every comparison below
             continue
         if paid > allowed + 0.01:
             issues.append(f"{row['claim_id']}: paid {paid} exceeds allowed {allowed}")

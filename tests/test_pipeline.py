@@ -1018,3 +1018,31 @@ def test_cost_sharing_by_age_band_math_gap_and_flags(tmp_path):
 
 def test_cost_sharing_by_age_band_empty_store(tmp_path):
     assert Pipeline(tmp_path / "c.csv").cost_sharing_by_age_band() == []
+
+
+def test_validate_rejects_non_finite_amounts_in_every_money_field():
+    """Regression: nan and inf passed the `< 0` test, entered the store and poisoned every sum."""
+    for bad in ("nan", "inf", "-inf", float("nan"), float("inf"), "1e999"):
+        assert "billed_amount not finite" in validate(make_valid(billed_amount=bad)), bad
+        assert "allowed_amount not finite" in validate(make_valid(allowed_amount=bad)), bad
+        assert "paid_amount not finite" in validate(make_valid(paid_amount=bad)), bad
+    assert "paid_amount not numeric" in validate(make_valid(paid_amount="abc"))
+    assert "negative paid_amount" in validate(make_valid(paid_amount=-1))
+    assert validate(make_valid(allowed_amount="", paid_amount="")) == []     # blanks still mean zero, as in the gates
+
+
+def test_amount_gate_flags_non_finite_amounts_instead_of_passing_them():
+    from healthdata import quality
+    for field in ("billed_amount", "allowed_amount", "paid_amount"):
+        for bad in ("nan", "inf", "-inf"):
+            issues = quality.check_amount_consistency([make_valid("CLM-X", **{field: bad})])
+            assert issues and "non-finite" in issues[0], (field, bad, issues)
+    assert quality.check_amount_consistency([make_valid("CLM-OK")]) == []
+
+
+def test_ingest_drops_nan_claim_and_sums_stay_finite(tmp_path):
+    import math
+    pipe = Pipeline(tmp_path / "n.csv")
+    pipe.ingest([make_valid("CLM-1"), make_valid("CLM-2", paid_amount="nan")])
+    rows = pipe.load_store()
+    assert list(rows) == ["CLM-1"] and math.isfinite(sum(float(r["paid_amount"]) for r in rows.values()))
