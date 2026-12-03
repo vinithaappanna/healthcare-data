@@ -20,6 +20,7 @@
   python scripts/query.py repeatdenials # members with repeat denials vs independent expectation
   python scripts/query.py pareto       # procedure codes holding the most denied billed dollars
   python scripts/query.py denialmatrix # denial rate by plan x age band (thin cells hidden)
+  python scripts/query.py utilization  # claims per member: buckets, median, top-decile claim share
   python scripts/query.py gaps         # days with no claims between first and last service date
   python scripts/query.py denials      # denial categories and denied dollars by plan
 
@@ -102,7 +103,7 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     ap_ = sub.add_parser("appealscenario"); ap_.add_argument("--rates", default="0.05,0.1,0.2,0.3"); ap_.add_argument("--exclude", action="append", default=[])
     sub.add_parser("stoploss").add_argument("--attachment", type=float, default=10000.0)
     sub.add_parser("originrates").add_argument("--exact", action="store_true")
-    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "batchdrift", "trendtest", "originmix", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps"):
+    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "batchdrift", "trendtest", "originmix", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps", "utilization"):
         sub.add_parser(name)        # whole-store views: no key
     args = parser.parse_args(argv)
     pipe = Pipeline(store or Path(__file__).resolve().parents[2] / "data" / "claims.csv")
@@ -129,6 +130,11 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
                           "by_age_band": pipe.cost_sharing_by_age_band(),
                           "note": "synthetic data, non-denied claims only; benefit design is not modeled, "
                                   "so gaps describe this dataset and say nothing about real groups"}, indent=2))
+        return 0
+    if args.cmd == "utilization":
+        print(json.dumps({**pipe.utilization_distribution(),
+                          "note": "synthetic data; counts only members with at least one claim (no enrollment table), "
+                                  "so members with no claims are not in the denominator"}, indent=2))
         return 0
     if args.cmd == "gaps":
         print(json.dumps({**pipe.service_date_gaps(),

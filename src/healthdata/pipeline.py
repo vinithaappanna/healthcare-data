@@ -382,6 +382,28 @@ class Pipeline:
                         "high": round(hi, 4), "differs_from_overall": not (lo <= overall <= hi)})
         return sorted(out, key=lambda r: (-r["claims"], r["code"]))
 
+    def utilization_distribution(self) -> dict:
+        """Claims per member: members with a claim, mean, median, max and how
+        many members sit at 1, 2, 3-4 and 5+ claims, plus the share of all
+        claims held by the busiest 10% of members. Counts members who have at
+        least one claim only (no enrollment table), so zero-claim members are
+        invisible. Synthetic data: reflects how the generator assigns members."""
+        import statistics as _st
+        counts: dict = {}
+        for r in self.load_store().values():
+            counts[r["member_id"]] = counts.get(r["member_id"], 0) + 1
+        if not counts:
+            return {"members": 0, "claims": 0, "mean": None, "median": None, "max": None, "buckets": {}, "top_decile_claim_share": None}
+        vals = sorted(counts.values(), reverse=True)
+        buckets = {"1": 0, "2": 0, "3-4": 0, "5+": 0}
+        for v in vals:
+            buckets["1" if v == 1 else "2" if v == 2 else "3-4" if v <= 4 else "5+"] += 1
+        k = max(1, len(vals) // 10)
+        total = sum(vals)
+        return {"members": len(vals), "claims": total, "mean": round(total / len(vals), 3),
+                "median": _st.median(vals), "max": vals[0], "buckets": buckets,
+                "top_decile_claim_share": round(sum(vals[:k]) / total, 4)}
+
     def diagnosis_procedure_pairs(self, min_claims: int = 10, top: int = 6) -> list[dict]:
         """Most frequent diagnosis/procedure pairs with at least min_claims
         claims: claim count, denial rate and total paid. Pairs come from

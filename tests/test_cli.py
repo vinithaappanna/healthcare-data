@@ -709,3 +709,19 @@ def test_repeat_denial_clustering_z_and_caveat(tmp_path, capsys):
     note = _json.loads(capsys.readouterr().out)["note"]
     assert "positive z is a prompt to look" in note and "originrates" in note
     assert Pipeline(tmp_path / "empty.csv").repeat_denial_clustering()["members"] == 0
+
+
+def test_utilization_distribution_buckets_and_command(tmp_path, capsys):
+    path = tmp_path / "u.csv"
+    pipe = Pipeline(path)
+    assert pipe.utilization_distribution()["members"] == 0
+    rows = [make_valid(f"CLM-U{i}", member_id="MBR-A") for i in range(5)]
+    rows += [make_valid(f"CLM-V{i}", member_id="MBR-B") for i in range(2)]
+    rows += [make_valid("CLM-W1", member_id="MBR-C")]
+    pipe.ingest(rows)
+    out = pipe.utilization_distribution()
+    assert out["members"] == 3 and out["claims"] == 8 and out["max"] == 5 and out["median"] == 2
+    assert out["buckets"] == {"1": 1, "2": 1, "3-4": 0, "5+": 1}
+    assert out["mean"] == round(8 / 3, 3) and out["top_decile_claim_share"] == round(5 / 8, 4)
+    assert cli.main(["utilization"], store=path) == 0
+    assert "enrollment" in json.loads(capsys.readouterr().out)["note"]
