@@ -754,3 +754,14 @@ def test_every_whole_store_command_survives_empty_and_single_claim_stores(tmp_pa
             out = capsys.readouterr().out
             assert out.strip(), f"{c} printed nothing on {store.name} (rc {rc})"
             assert rc in (0, 1, 2), (c, rc)
+
+
+def test_every_command_is_documented_in_the_cli_docstring_and_readme():
+    """Doc-drift guard: a view added to the CLI must also appear in the module docstring and README."""
+    from pathlib import Path
+    readme = (Path(cli.__file__).resolve().parents[2] / "README.md").read_text()
+    cmds = _whole_store_commands() + ["claim", "member", "plan", "procedure", "diagnosis"]
+    missing_doc = [c for c in cmds if f"query.py {c}" not in cli.__doc__]
+    missing_readme = [c for c in cmds if f"query.py {c}" not in readme]
+    assert not missing_doc, f"add to the cli.py docstring: {missing_doc}"
+    assert not missing_readme, f"add to README: {missing_readme}"

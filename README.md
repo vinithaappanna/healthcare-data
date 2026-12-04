@@ -37,7 +37,11 @@ pip install -r requirements.txt
 python examples/quick_demo.py       # 500 synthetic claims through the pipeline
 python scripts/daily_update.py      # full update round with quality gates (adds one synthetic batch per run; a repeat run within 4 hours falls back to report-only, `--force` overrides, `--report-only` never adds a batch)
 python scripts/daily_update.py --report-only   # regenerate report and charts only; no new batch, safe to repeat
-python scripts/query.py member MBR-0076   # claim / member / plan / procedure / diagnosis lookups
+python scripts/query.py claim CLM-61116-B01-000001   # claim lookup
+python scripts/query.py member MBR-0076   # member lookup
+python scripts/query.py plan PPO          # plan lookup
+python scripts/query.py procedure 99213   # procedure lookup
+python scripts/query.py diagnosis I10     # diagnosis lookup
 python scripts/query.py reconcile         # do all views account for the store? (exit 2 if not)
 python scripts/query.py batches           # claims per ingest batch
 python scripts/query.py waterfall         # billed dollars split: denied, network discount, member share, plan paid
@@ -62,7 +66,11 @@ python scripts/query.py stats             # billed percentiles + plan/age vs den
 python scripts/query.py profile           # column profile: blanks, distinct values, numeric range
 python scripts/query.py denials           # denial categories and denied dollars by plan
 python scripts/query.py gates             # run every quality gate against the store (exit 2 if any fails)
-python scripts/query.py origins           # claims per data_origin; also: bands, summary
+python scripts/query.py origins           # claims per data_origin
+python scripts/query.py bands             # claim-size bands (billed amount)
+python scripts/query.py summary           # store totals at a glance
+python scripts/query.py months            # claims per service month
+python scripts/query.py utilization       # claims per member: buckets, median, top-decile claim share
 python -m pytest                    # offline test suite
 ```
 

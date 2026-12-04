@@ -6,6 +6,17 @@
   python scripts/query.py procedure 99213
   python scripts/query.py diagnosis I10
   python scripts/query.py batches      # claims per ingest batch
+  python scripts/query.py summary      # store totals at a glance
+  python scripts/query.py months       # claims per service month
+  python scripts/query.py bands        # claim-size bands (billed amount)
+  python scripts/query.py origins      # claims per data-origin tag (generated, regenerated, repaired)
+  python scripts/query.py reconcile    # views vs store (exit 2 if one disagrees)
+  python scripts/query.py gates        # run every quality gate (exit 2 if any fails)
+  python scripts/query.py stats        # billed percentiles and plan/age-band independence tests
+  python scripts/query.py costshare    # allowed, paid and member share by plan and age band (non-denied claims)
+  python scripts/query.py waterfall    # billed -> allowed -> paid dollar waterfall
+  python scripts/query.py stoploss [--attachment 10000]   # illustrative excess-of-loss view
+  python scripts/query.py appealscenario [--rates 0.05,0.1] [--exclude REASON]   # hypothetical review-queue sizing
   python scripts/query.py profile      # column profile: blanks, distinct values, numeric range
   python scripts/query.py memberconc   # top-decile member share of paid dollars and Gini
   python scripts/query.py weekday      # claims, denials and denial rate by service weekday
