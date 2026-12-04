@@ -59,3 +59,49 @@ def test_report_only_is_repeat_safe_and_adds_no_batch(tmp_path):
 
 def test_report_only_without_store_fails_cleanly(tmp_path):
     assert load_script().main(root=tmp_path, report_only=True) == 1
+
+
+def test_guard_turns_a_repeat_run_into_report_only(tmp_path, capsys):
+    import datetime as dt
+    mod = load_script()
+    t0 = dt.datetime(2026, 12, 3, 20, 0)
+    assert mod.main(root=tmp_path, min_hours=4, now=t0) == 0
+    store = tmp_path / "data" / "claims.csv"
+    before = store.read_bytes()
+    assert mod.main(root=tmp_path, min_hours=4, now=t0 + dt.timedelta(minutes=30)) == 0     # accidental repeat
+    out = capsys.readouterr().out
+    assert "GUARD" in out and "report-only" in out and store.read_bytes() == before
+    assert out.count("ingested") == 1
+    # after the window a real round adds the next batch; force overrides inside it
+    assert mod.main(root=tmp_path, min_hours=4, now=t0 + dt.timedelta(hours=5)) == 0
+    assert "batch B02" in capsys.readouterr().out
+    assert mod.main(root=tmp_path, min_hours=0, now=t0 + dt.timedelta(hours=5, minutes=1)) == 0     # force
+    assert "batch B03" in capsys.readouterr().out
+    with store.open() as fh:
+        assert len(list(csv.DictReader(fh))) == 3 * mod.BATCH_SIZE
+
+
+def test_guard_ignores_missing_or_corrupt_round_log_and_future_timestamps(tmp_path):
+    import datetime as dt
+    mod = load_script()
+    now = dt.datetime(2026, 12, 3, 20, 0)
+    log = tmp_path / "log.json"
+    assert mod.recent_batch_age_hours(log, now) is None
+    log.write_text("not json")
+    assert mod.recent_batch_age_hours(log, now) is None
+    log.write_text('{"last_batch_at": "2026-12-03T18:00:00"}')
+    assert mod.recent_batch_age_hours(log, now) == 2.0
+
+
+def test_cli_applies_guard_by_default_and_force_overrides(tmp_path, capsys):
+    import datetime as dt
+    mod = load_script()
+    t0 = dt.datetime(2026, 12, 3, 20, 0)
+    assert mod.cli([], root=tmp_path, now=t0) == 0
+    assert mod.cli([], root=tmp_path, now=t0 + dt.timedelta(minutes=10)) == 0      # blocked: report-only
+    out = capsys.readouterr().out
+    assert out.count("ingested") == 1 and "GUARD" in out
+    assert mod.cli(["--force"], root=tmp_path, now=t0 + dt.timedelta(minutes=20)) == 0
+    assert "batch B02" in capsys.readouterr().out
+    assert mod.cli(["--report-only"], root=tmp_path, now=t0 + dt.timedelta(hours=9)) == 0
+    assert "no batch added" in capsys.readouterr().out

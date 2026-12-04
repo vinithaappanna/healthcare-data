@@ -5,6 +5,7 @@ non-zero if any quality check fails - a bad batch is loud, not silent."""
 from __future__ import annotations
 
 import datetime as dt
+import json
 import sys
 from pathlib import Path
 
@@ -19,12 +20,27 @@ ROOT = Path(__file__).resolve().parents[1]
 STORE = ROOT / "data" / "claims.csv"
 REPORTS = ROOT / "reports"
 BATCH_SIZE = 60
+MIN_HOURS_BETWEEN_BATCHES = 4.0     # rounds run every 5 hours; a second batch inside 4 hours is almost surely a repeat run
+ROUND_LOG_NAME = "round_log.json"   # committed next to the store, so the guard survives a sandbox reset
 
 
-def main(root: Path | None = None, report_only: bool = False) -> int:
+def recent_batch_age_hours(log_path: Path, now: dt.datetime) -> float | None:
+    """Hours since the last batch this script added, from the round log; None when unknown."""
+    try:
+        last = dt.datetime.fromisoformat(json.loads(log_path.read_text())["last_batch_at"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return (now - last).total_seconds() / 3600
+
+
+def main(root: Path | None = None, report_only: bool = False, min_hours: float = 0.0,
+         now: dt.datetime | None = None) -> int:
     """Run one round. `root` redirects data/ and reports/ (used by tests).
     report_only regenerates the report and charts from the existing store: no
-    new batch, no store writes, so repeat runs are safe."""
+    new batch, no store writes, so repeat runs are safe. min_hours is the batch
+    guard: if the round log says a batch was added less than min_hours ago, the
+    round falls back to report-only instead of adding a second batch (the CLI
+    default is MIN_HOURS_BETWEEN_BATCHES; pass --force to override)."""
     STORE = (root / "data" / "claims.csv") if root else globals()["STORE"]
     REPORTS = (root / "reports") if root else globals()["REPORTS"]
     STORE.parent.mkdir(parents=True, exist_ok=True)
@@ -37,6 +53,13 @@ def main(root: Path | None = None, report_only: bool = False) -> int:
     day_prefix = f"CLM-{day_seed % 100000:05d}"
 
     pipe = Pipeline(STORE)
+    now = now or dt.datetime.now()
+    log_path = STORE.parent / ROUND_LOG_NAME
+    age = recent_batch_age_hours(log_path, now)
+    if not report_only and min_hours and age is not None and 0 <= age < min_hours:
+        print(f"GUARD: a batch was added {age:.1f} h ago (< {min_hours:g} h); running report-only. "
+              "Use --force to add another batch.")
+        report_only = True
     if report_only:
         if not STORE.exists():
             print("no store to report on; run a full round first")
@@ -50,6 +73,7 @@ def main(root: Path | None = None, report_only: bool = False) -> int:
                                                           spread_days=SERVICE_SPREAD_DAYS)
 
         stats = pipe.ingest(batch)
+        log_path.write_text(json.dumps({"last_batch_at": now.isoformat(timespec="seconds"), "batch": f"{day_prefix}-B{batch_no:02d}"}) + "\n")
         fixed = pipe.harmonize_members()
         if fixed:
             print(f"repaired {fixed} older synthetic rows (member profile / age plausibility)")
@@ -137,5 +161,11 @@ def main(root: Path | None = None, report_only: bool = False) -> int:
     return 1 if issues else 0
 
 
+def cli(args: list[str], root: Path | None = None, now: dt.datetime | None = None) -> int:
+    """Command-line behaviour: the batch guard is ON unless --force is given."""
+    return main(root=root, report_only="--report-only" in args, now=now,
+                min_hours=0.0 if "--force" in args else MIN_HOURS_BETWEEN_BATCHES)
+
+
 if __name__ == "__main__":
-    sys.exit(main(report_only="--report-only" in sys.argv[1:]))
+    sys.exit(cli(sys.argv[1:]))
