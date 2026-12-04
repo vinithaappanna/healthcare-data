@@ -765,3 +765,17 @@ def test_every_command_is_documented_in_the_cli_docstring_and_readme():
     missing_readme = [c for c in cmds if f"query.py {c}" not in readme]
     assert not missing_doc, f"add to the cli.py docstring: {missing_doc}"
     assert not missing_readme, f"add to README: {missing_readme}"
+
+
+def test_stoploss_rejects_nan_and_inf_attachment_and_appeal_rejects_unknown_exclusion(tmp_path, capsys):
+    """Regression: --attachment nan/inf was accepted and returned a plausible-looking all-zero
+    view; --exclude with a misspelled reason silently excluded nothing."""
+    path = store(tmp_path)
+    for bad in ("nan", "inf", "-inf", "-1"):
+        assert cli.main(["stoploss", f"--attachment={bad}"], store=path) == 2
+        assert "finite non-negative" in capsys.readouterr().out
+    assert cli.main(["appealscenario", "--exclude", "duplicate claimm"], store=path) == 2
+    msg = capsys.readouterr().out
+    assert "unknown denial reason" in msg and "duplicate claim" in msg
+    assert cli.main(["appealscenario", "--exclude", "duplicate claim"], store=path) == 0
+    assert '"denied_claims_in_scope": 0' in capsys.readouterr().out

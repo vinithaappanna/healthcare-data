@@ -876,6 +876,11 @@ class Pipeline:
             if not 0 <= r <= 1:
                 raise ValueError("rates must be between 0 and 1")
         skip = set(exclude_reasons)
+        known = {(r.get("denial_reason") or "unspecified") for r in self.load_store().values()
+                 if r.get("status") == "denied"}
+        unknown = sorted(skip - known)
+        if unknown:
+            raise ValueError(f"unknown denial reason(s) {unknown}; denied claims in the store use {sorted(known)}")
         claims, billed = 0, 0.0
         for row in self.load_store().values():
             if row.get("status") != "denied" or (row.get("denial_reason") or "unspecified") in skip:
@@ -999,8 +1004,8 @@ class Pipeline:
         figure, and the store mixes batches of different origins. Returns
         {"members": n} only below `min_members`, or when nothing was paid.
         Synthetic data; the attachment point is a parameter, not a benchmark."""
-        if attachment < 0:
-            raise ValueError("attachment must be non-negative")
+        if not math.isfinite(attachment) or attachment < 0:
+            raise ValueError("attachment must be a finite non-negative number")
         totals: dict[str, float] = {}
         for row in self.load_store().values():
             totals[row["member_id"]] = totals.get(row["member_id"], 0.0) + float(row["paid_amount"] or 0)
