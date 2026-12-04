@@ -268,3 +268,25 @@ def test_repair_provenance_flags_repair_tag_on_rows_the_repair_never_touches():
     out = quality.check_repair_provenance([ok, bad_paid, bad_two])
     assert [i.split(":")[0] for i in out] == ["D", "E"]
     assert quality.check_repair_provenance([{"claim_id": "F"}]) == []     # missing tag is check_data_origin's job
+
+
+def test_vocabulary_gate_flags_unknown_plan_age_band_and_blank_member():
+    from healthdata import quality
+    from test_pipeline import make_valid
+    ok = make_valid("CLM-OK")
+    assert quality.check_plan_and_age_vocabulary([ok]) == []
+    out = quality.check_plan_and_age_vocabulary([
+        make_valid("CLM-1", plan_type="XYZ"), make_valid("CLM-2", age_band="200-300"),
+        make_valid("CLM-3", member_id="   "), make_valid("CLM-4", plan_type="", age_band="")])
+    assert "CLM-1: unknown plan_type 'XYZ'" in out and "CLM-2: unknown age_band '200-300'" in out
+    assert "CLM-3: blank member_id" in out and sum(i.startswith("CLM-4") for i in out) == 2
+    assert dict(quality.run_checks([make_valid("CLM-1", plan_type="XYZ")]))["plan and age vocabulary"]
+
+
+def test_validate_rejects_unknown_plan_age_band_and_blank_member():
+    from healthdata.pipeline import validate
+    from test_pipeline import make_valid
+    assert "unknown plan_type 'XYZ'" in validate(make_valid(plan_type="XYZ"))
+    assert "unknown age_band '200-300'" in validate(make_valid(age_band="200-300"))
+    assert "blank member_id" in validate(make_valid(member_id="  "))
+    assert validate(make_valid()) == []

@@ -12,6 +12,8 @@ import csv
 from collections import Counter
 from pathlib import Path
 
+from .claims import AGE_BANDS, PLAN_TYPES
+
 FIELDNAMES = ["claim_id", "member_id", "plan_type", "age_band", "service_date",
               "procedure_code", "diagnosis_code", "billed_amount",
               "allowed_amount", "paid_amount", "status", "denial_reason", "data_origin"]
@@ -45,6 +47,12 @@ def validate(claim: dict) -> list[str]:
             problems.append(f"{field} not finite")
         elif v < 0:
             problems.append(f"negative {field}")
+    if claim.get("plan_type") and claim["plan_type"] not in PLAN_TYPES:
+        problems.append(f"unknown plan_type {claim['plan_type']!r}")
+    if claim.get("age_band") and claim["age_band"] not in AGE_BANDS:
+        problems.append(f"unknown age_band {claim['age_band']!r}")
+    if claim.get("member_id") and not str(claim["member_id"]).strip():
+        problems.append("blank member_id")
     if claim.get("status") and claim["status"] not in VALID_STATUSES:
         problems.append(f"unknown status {claim['status']!r}")
     if claim.get("status") == "denied" and not claim.get("denial_reason"):

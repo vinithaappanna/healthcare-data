@@ -7,7 +7,7 @@ import math
 import re
 from pathlib import Path
 
-from .claims import PROCEDURES, DIAGNOSES
+from .claims import AGE_BANDS, PLAN_TYPES, PROCEDURES, DIAGNOSES
 
 _RANGES = {code: rng for code, _d, rng in PROCEDURES}
 _DX = {code for code, _d in DIAGNOSES}
@@ -178,6 +178,23 @@ def check_status_vocabulary(rows: list[dict]) -> list[str]:
     return issues
 
 
+def check_plan_and_age_vocabulary(rows: list[dict]) -> list[str]:
+    """plan_type and age_band must come from the known vocabularies, and member_id must not
+    be blank or whitespace. Before this gate an unknown plan such as "XYZ", an age band such
+    as "200-300" or a whitespace member id passed every check and showed up as its own group
+    in the plan and age tables."""
+    issues = []
+    for row in rows:
+        cid = row.get("claim_id", "?")
+        if row.get("plan_type") not in PLAN_TYPES:
+            issues.append(f"{cid}: unknown plan_type {row.get('plan_type')!r}")
+        if row.get("age_band") not in AGE_BANDS:
+            issues.append(f"{cid}: unknown age_band {row.get('age_band')!r}")
+        if not (row.get("member_id") or "").strip():
+            issues.append(f"{cid}: blank member_id")
+    return issues
+
+
 ORIGIN_PATTERN = re.compile(r"^(generated|regenerated-\d{4}-\d{2}-\d{2}(\+\d{4}-\d{2}-\d{2})*)$")
 
 
@@ -236,6 +253,7 @@ CHECKS = [
     ("duplicate denials supported", check_duplicate_denials_supported),
     ("service month concentration", check_month_concentration),
     ("status vocabulary and ids", check_status_vocabulary),
+    ("plan and age vocabulary", check_plan_and_age_vocabulary),
     ("data origin tags", check_data_origin),
     ("repair tag provenance", check_repair_provenance),
 ]
