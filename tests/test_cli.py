@@ -779,3 +779,16 @@ def test_stoploss_rejects_nan_and_inf_attachment_and_appeal_rejects_unknown_excl
     assert "unknown denial reason" in msg and "duplicate claim" in msg
     assert cli.main(["appealscenario", "--exclude", "duplicate claim"], store=path) == 0
     assert '"denied_claims_in_scope": 0' in capsys.readouterr().out
+
+
+def test_all_key_lookups_ignore_case_and_surrounding_spaces(tmp_path, capsys):
+    """Regression: plan and code lookups were case-insensitive but claim and member were exact,
+    and stray spaces failed everywhere. Output carries the stored spelling."""
+    path = store(tmp_path)
+    for argv, field, want in ((["claim", " clm-a "], "claim_id", "CLM-A"), (["member", "mbr-0001"], "member_id", "MBR-0001"),
+                              (["plan", " ppo"], "plan", "PPO"), (["procedure", "99213 "], "procedure_code", "99213"),
+                              (["diagnosis", "i10"], "diagnosis_code", "I10")):
+        assert cli.main(argv, store=path) == 0, argv
+        assert json.loads(capsys.readouterr().out)[field] == want
+    assert cli.main(["claim", "CLM-"], store=path) == 1      # no prefix matching
+    capsys.readouterr()

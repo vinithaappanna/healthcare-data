@@ -47,15 +47,20 @@ from .pipeline import Pipeline
 
 
 def lookup_claim(pipe: Pipeline, claim_id: str) -> dict | None:
-    return pipe.load_store().get(claim_id)
+    """Case-insensitive, like the plan and code lookups (it used to be exact-match only)."""
+    store = pipe.load_store()
+    key = claim_id.strip()
+    if key in store:
+        return store[key]
+    return next((r for k, r in store.items() if k.lower() == key.lower()), None)
 
 
 def member_summary(pipe: Pipeline, member_id: str) -> dict | None:
-    rows = [r for r in pipe.load_store().values() if r["member_id"] == member_id]
+    rows = [r for r in pipe.load_store().values() if r["member_id"].lower() == member_id.strip().lower()]
     if not rows:
         return None
     return {
-        "member_id": member_id,
+        "member_id": rows[0]["member_id"],
         "claims": len(rows),
         "denied": sum(r["status"] == "denied" for r in rows),
         "billed": round(sum(float(r["billed_amount"] or 0) for r in rows), 2),
@@ -264,7 +269,7 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
         return 0
     handler = {"claim": lookup_claim, "member": member_summary, "plan": plan_summary,
                "procedure": procedure_summary, "diagnosis": diagnosis_summary}[args.cmd]
-    result = handler(pipe, args.key)
+    result = handler(pipe, args.key.strip())     # lookups ignore stray spaces and case
     if result is None:
         print(f"no {args.cmd} found for {args.key!r}")
         return 1
