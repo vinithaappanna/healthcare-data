@@ -725,3 +725,32 @@ def test_utilization_distribution_buckets_and_command(tmp_path, capsys):
     assert out["mean"] == round(8 / 3, 3) and out["top_decile_claim_share"] == round(5 / 8, 4)
     assert cli.main(["utilization"], store=path) == 0
     assert "enrollment" in json.loads(capsys.readouterr().out)["note"]
+
+
+def _whole_store_commands():
+    """Command names read from cli.py itself, so a newly added view is swept automatically."""
+    import re
+    from pathlib import Path
+    src = (Path(cli.__file__)).read_text()
+    names = set(re.findall(r'add_parser\("(\w+)"\)', src))
+    for block in re.findall(r'for name in \(([^)]*)\)', src):
+        names |= set(re.findall(r'"(\w+)"', block))
+    return sorted(names - {"claim", "member", "plan", "procedure", "diagnosis"})   # keyed commands take an id
+
+
+def test_every_whole_store_command_survives_empty_and_single_claim_stores(tmp_path, capsys):
+    """Sweep: no command may crash or print nothing on an empty store or a one-claim store."""
+    cmds = _whole_store_commands()
+    assert len(cmds) >= 25 and {"gates", "utilization", "stoploss", "appealscenario"} <= set(cmds)
+    empty = tmp_path / "empty.csv"
+    one = tmp_path / "one.csv"
+    Pipeline(one).ingest([make_valid("CLM-1")])
+    for store in (empty, one):
+        for c in cmds:
+            try:
+                rc = cli.main([c], store=store)
+            except SystemExit as e:                      # argparse exit means a required option is missing
+                raise AssertionError(f"{c} exited with {e.code} on {store.name}")
+            out = capsys.readouterr().out
+            assert out.strip(), f"{c} printed nothing on {store.name} (rc {rc})"
+            assert rc in (0, 1, 2), (c, rc)
