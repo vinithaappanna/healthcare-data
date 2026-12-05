@@ -77,18 +77,30 @@ class Pipeline:
 
     def ingest(self, claims: list[dict]) -> dict:
         """Validate and append new claims. Returns ingest stats; bad rows are
-        rejected with their problems listed, never silently dropped."""
+        rejected with their problems listed; an id already in the store is kept as is
+        (first row wins) and counted in `duplicates`; ids with padding spaces or that
+        differ from a known id only in case are rejected."""
         store = self.load_store()
         rejected = []
         added = 0
+        duplicates = 0
+        folded = {k.strip().upper(): k for k in store}      # case/space-insensitive view of known ids
         for claim in claims:
             problems = validate(claim)
+            cid = claim.get("claim_id")
+            if isinstance(cid, str) and cid and not problems:
+                if cid != cid.strip():
+                    problems = ["claim_id has surrounding spaces"]
+                elif cid not in store and cid.upper() in folded:
+                    problems = [f"claim_id differs only in case from existing {folded[cid.upper()]!r}"]
             if problems:
                 rejected.append({"claim_id": claim.get("claim_id", "?"),
                                  "problems": problems})
                 continue
             if claim["claim_id"] in store:
+                duplicates += 1          # first row wins; counted so a replayed batch is visible
                 continue
+            folded[claim["claim_id"].upper()] = claim["claim_id"]
             store[claim["claim_id"]] = {name: claim.get(name, "") for name in FIELDNAMES}
             store[claim["claim_id"]]["data_origin"] = claim.get("data_origin") or "generated"
             added += 1
@@ -97,7 +109,7 @@ class Pipeline:
             writer = csv.DictWriter(fh, fieldnames=FIELDNAMES)
             writer.writeheader()
             writer.writerows(store.values())
-        return {"added": added, "rejected": rejected, "total": len(store)}
+        return {"added": added, "duplicates": duplicates, "rejected": rejected, "total": len(store)}
 
     def harmonize_members(self) -> int:
         """Repair older synthetic history in place: one stable plan_type and

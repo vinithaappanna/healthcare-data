@@ -1046,3 +1046,23 @@ def test_ingest_drops_nan_claim_and_sums_stay_finite(tmp_path):
     pipe.ingest([make_valid("CLM-1"), make_valid("CLM-2", paid_amount="nan")])
     rows = pipe.load_store()
     assert list(rows) == ["CLM-1"] and math.isfinite(sum(float(r["paid_amount"]) for r in rows.values()))
+
+
+def test_ingest_counts_duplicates_and_rejects_padded_or_case_variant_ids(tmp_path):
+    """Regression: a repeated id was skipped without any trace although ingest promises nothing is
+    silently dropped, and ' X ' or 'x' were accepted as new claims next to 'X'."""
+    from healthdata.pipeline import Pipeline
+    base = {"member_id": "MBR-0001", "plan_type": "PPO", "age_band": "30-44", "service_date": "2026-11-01",
+            "procedure_code": "99213", "diagnosis_code": "I10", "billed_amount": 100.0, "allowed_amount": 80.0,
+            "paid_amount": 60.0, "status": "paid", "denial_reason": ""}
+    pipe = Pipeline(tmp_path / "c.csv")
+    out = pipe.ingest([dict(base, claim_id="CLM-A"), dict(base, claim_id="CLM-A", billed_amount=999.0)])
+    assert (out["added"], out["duplicates"], out["rejected"]) == (1, 1, [])
+    assert pipe.load_store()["CLM-A"]["billed_amount"] in ("100.0", "100")       # first row wins
+    out = pipe.ingest([dict(base, claim_id="CLM-A"), dict(base, claim_id="clm-a"), dict(base, claim_id=" CLM-B "),
+                       dict(base, claim_id="CLM-C"), dict(base, claim_id="clm-c")])
+    assert (out["added"], out["duplicates"]) == (1, 1)
+    reasons = {r["claim_id"]: r["problems"][0] for r in out["rejected"]}
+    assert "differs only in case" in reasons["clm-a"] and "surrounding spaces" in reasons[" CLM-B "]
+    assert "differs only in case" in reasons["clm-c"]
+    assert sorted(pipe.load_store()) == ["CLM-A", "CLM-C"]

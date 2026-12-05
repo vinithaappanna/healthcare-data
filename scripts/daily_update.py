@@ -78,7 +78,7 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
         if fixed:
             print(f"repaired {fixed} older synthetic rows (member profile / age plausibility)")
         print(f"ingested {stats['added']} new claims from batch B{batch_no:02d} "
-              f"({len(stats['rejected'])} rejected); store holds {stats['total']}")
+              f"({len(stats['rejected'])} rejected, {stats['duplicates']} duplicate ids skipped); store holds {stats['total']}")
         for rej in stats["rejected"]:
             print(f"REJECTED {rej['claim_id']}: {', '.join(rej['problems'])}")
 
