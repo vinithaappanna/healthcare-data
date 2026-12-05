@@ -157,14 +157,18 @@ KNOWN_STATUSES = {"paid", "denied", "adjusted"}
 
 def check_status_vocabulary(rows: list[dict]) -> list[str]:
     """Status must be paid, denied or adjusted; a denial reason belongs only on
-    denied claims; amounts must not be negative; claim ids must be unique."""
+    denied claims; amounts must not be negative; claim ids must be unique (ignoring case and spaces) and not blank or padded with spaces
+    (a blank id used to pass)."""
     issues = []
     seen: set[str] = set()
     for row in rows:
         cid = row.get("claim_id", "?")
-        if cid in seen:
+        if not cid or cid != cid.strip():
+            issues.append(f"{cid or '(blank)'!r}: claim id is blank or has surrounding spaces")
+        norm = (cid or "").strip().upper()
+        if norm in seen:
             issues.append(f"{cid}: duplicate claim id")
-        seen.add(cid)
+        seen.add(norm)
         if row.get("status") not in KNOWN_STATUSES:
             issues.append(f"{cid}: unknown status {row.get('status')!r}")
         elif row["status"] != "denied" and row.get("denial_reason"):

@@ -290,3 +290,17 @@ def test_validate_rejects_unknown_plan_age_band_and_blank_member():
     assert "unknown age_band '200-300'" in validate(make_valid(age_band="200-300"))
     assert "blank member_id" in validate(make_valid(member_id="  "))
     assert validate(make_valid()) == []
+
+
+def test_blank_or_padded_claim_ids_and_case_variant_duplicates_are_flagged():
+    """Regression: a blank claim id passed every gate, and 'clm-...' did not count as a duplicate
+    of 'CLM-...'."""
+    from healthdata.quality import check_status_vocabulary
+    ok = {"claim_id": "CLM-00007-000001", "status": "paid", "denial_reason": "", "billed_amount": "1",
+          "allowed_amount": "1", "paid_amount": "1"}
+    assert check_status_vocabulary([ok, dict(ok, claim_id="CLM-61116-B03-000042")]) == []
+    for bad in ("", " ", "CLM-00007-000009 "):
+        got = check_status_vocabulary([dict(ok, claim_id=bad)])
+        assert any("blank or has surrounding spaces" in g for g in got), repr(bad)
+    dup = check_status_vocabulary([ok, dict(ok, claim_id="clm-00007-000001")])
+    assert any("duplicate claim id" in g for g in dup)
