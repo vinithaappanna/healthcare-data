@@ -232,7 +232,7 @@ def test_age_band_denial_independence_detects_dependence_and_renders(tmp_path):
 
 def test_stats_command_bundles_percentiles_and_both_independence_tests(tmp_path, capsys):
     path = tmp_path / "s.csv"
-    Pipeline(path).ingest([make_valid(f"CLM-{i}", billed_amount=float(i), plan_type="PPO" if i % 2 else "EPO",
+    Pipeline(path).ingest([make_valid(f"CLM-{i}", billed_amount=float(i), allowed_amount=float(i) / 2, paid_amount=float(i) / 4, plan_type="PPO" if i % 2 else "EPO",
                                       age_band="30-44" if i % 3 else "45-59", status="denied" if i % 5 == 0 else "paid",
                                       denial_reason="duplicate claim" if i % 5 == 0 else "")
                            for i in range(1, 61)])

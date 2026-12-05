@@ -457,7 +457,7 @@ def test_repeat_denials_section_renders():
 def test_plan_per_member(tmp_path):
     pipe = Pipeline(tmp_path / "pm.csv")
     pipe.ingest([
-        make_valid("CLM-1", plan_type="PPO", member_id="MBR-1", paid_amount=100),
+        make_valid("CLM-1", plan_type="PPO", member_id="MBR-1", allowed_amount=100, paid_amount=100),
         make_valid("CLM-2", plan_type="PPO", member_id="MBR-1", paid_amount=50),
         make_valid("CLM-3", plan_type="PPO", member_id="MBR-2", paid_amount=50),
         make_valid("CLM-4", plan_type="HMO", member_id="MBR-3", paid_amount=40),
@@ -899,7 +899,7 @@ def test_plan_denied_dollars_shares_and_render(tmp_path):
         make_valid("CLM-1", plan_type="PPO", billed_amount=100, allowed_amount=0, paid_amount=0,
                    status="denied", denial_reason="duplicate claim"),
         make_valid("CLM-2", plan_type="PPO", billed_amount=300),
-        make_valid("CLM-3", plan_type="HMO", billed_amount=50),
+        make_valid("CLM-3", plan_type="HMO", billed_amount=50, allowed_amount=40, paid_amount=30),
     ])
     out = {r["plan"]: r for r in pipe.plan_denied_dollars()}
     assert out["PPO"] == {"plan": "PPO", "claims": 2, "denial_rate": 0.5, "denied_billed": 100.0, "denied_dollar_share": 0.25}
@@ -1066,3 +1066,16 @@ def test_ingest_counts_duplicates_and_rejects_padded_or_case_variant_ids(tmp_pat
     assert "differs only in case" in reasons["clm-a"] and "surrounding spaces" in reasons[" CLM-B "]
     assert "differs only in case" in reasons["clm-c"]
     assert sorted(pipe.load_store()) == ["CLM-A", "CLM-C"]
+
+
+def test_ingest_rejects_at_the_door_what_the_quality_gates_would_flag(tmp_path):
+    """Regression: paid > allowed, allowed > billed, an impossible service date and a denial reason on
+    a paid claim were stored and only failed the gates afterwards."""
+    pipe = Pipeline(tmp_path / "c.csv")
+    bad = {"CLM-1": dict(paid_amount=90), "CLM-2": dict(allowed_amount=150), "CLM-3": dict(service_date="2026-13-45"),
+           "CLM-4": dict(denial_reason="duplicate claim")}
+    out = pipe.ingest([make_valid(k, **v) for k, v in bad.items()] + [make_valid("CLM-5"), make_valid("CLM-6", paid_amount=80.005)])
+    assert out["added"] == 2 and sorted(pipe.load_store()) == ["CLM-5", "CLM-6"]
+    reasons = {r["claim_id"]: r["problems"][0] for r in out["rejected"]}
+    assert "exceeds allowed_amount" in reasons["CLM-1"] and "exceeds billed_amount" in reasons["CLM-2"]
+    assert "unparseable service_date" in reasons["CLM-3"] and "denial_reason on a paid claim" in reasons["CLM-4"]

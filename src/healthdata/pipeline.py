@@ -47,6 +47,23 @@ def validate(claim: dict) -> list[str]:
             problems.append(f"{field} not finite")
         elif v < 0:
             problems.append(f"negative {field}")
+    # Same rules the quality gates enforce, applied at the door so a bad row is rejected with a reason
+    # instead of entering the store and failing the gates afterwards.
+    try:
+        billed_f, allowed_f, paid_f = (float(claim.get(f) or 0) for f in ("billed_amount", "allowed_amount", "paid_amount"))
+        if all(math.isfinite(x) for x in (billed_f, allowed_f, paid_f)):
+            if paid_f > allowed_f + 0.01:
+                problems.append(f"paid_amount {paid_f} exceeds allowed_amount {allowed_f}")
+            if allowed_f > billed_f + 0.01:
+                problems.append(f"allowed_amount {allowed_f} exceeds billed_amount {billed_f}")
+    except (TypeError, ValueError):
+        pass        # already reported as not numeric
+    if claim.get("service_date"):
+        import datetime as _dt
+        try:
+            _dt.date.fromisoformat(str(claim["service_date"]))
+        except ValueError:
+            problems.append(f"unparseable service_date {claim['service_date']!r}")
     if claim.get("plan_type") and claim["plan_type"] not in PLAN_TYPES:
         problems.append(f"unknown plan_type {claim['plan_type']!r}")
     if claim.get("age_band") and claim["age_band"] not in AGE_BANDS:
@@ -57,6 +74,8 @@ def validate(claim: dict) -> list[str]:
         problems.append(f"unknown status {claim['status']!r}")
     if claim.get("status") == "denied" and not claim.get("denial_reason"):
         problems.append("denied without denial_reason")
+    if claim.get("status") in ("paid", "adjusted") and claim.get("denial_reason"):
+        problems.append(f"denial_reason on a {claim['status']} claim")
     return problems
 
 
