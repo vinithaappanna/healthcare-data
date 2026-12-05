@@ -1706,6 +1706,36 @@ class Pipeline:
                 "buckets": [{"bucket": k, "members": v, "share": round(v / total, 4) if total else 0.0}
                             for k, v in buckets.items()]}
 
+    def member_diagnosis_breadth(self) -> dict:
+        """Members grouped by how many distinct diagnosis codes appear on
+        their claims (1, 2, or 3+): member counts and shares, claims, denial
+        rate and average paid per member per group. Distinct codes on claims
+        are a breadth proxy, not a count of conditions a member has: one
+        condition can generate several codes and one code can repeat across
+        visits. Synthetic; denials are random draws, so group differences
+        show the generator, not member risk."""
+        per: dict[str, dict] = {}
+        for r in self.load_store().values():
+            m = per.setdefault(r["member_id"], {"dx": set(), "claims": 0, "denied": 0, "paid": 0.0})
+            m["dx"].add(r["diagnosis_code"] or "Unknown")
+            m["claims"] += 1
+            m["denied"] += r["status"] == "denied"
+            m["paid"] += float(r["paid_amount"] or 0)
+        groups: dict[str, list] = {"1 code": [], "2 codes": [], "3+ codes": []}
+        for m in per.values():
+            key = "1 code" if len(m["dx"]) == 1 else ("2 codes" if len(m["dx"]) == 2 else "3+ codes")
+            groups[key].append(m)
+        total = len(per)
+        out = []
+        for key, ms in groups.items():
+            n = len(ms)
+            claims = sum(m["claims"] for m in ms)
+            denied = sum(m["denied"] for m in ms)
+            out.append({"breadth": key, "members": n, "member_share": round(n / total, 4) if total else 0.0,
+                        "claims": claims, "denial_rate": round(denied / claims, 4) if claims else 0.0,
+                        "avg_paid_per_member": round(sum(m["paid"] for m in ms) / n, 2) if n else 0.0})
+        return {"members": total, "groups": out}
+
     def service_date_gaps(self, top: int = 5) -> dict:
         """Calendar days with no claims between the first and last service date
         in the store: days covered, days with claims, the longest runs of empty

@@ -72,6 +72,7 @@ python scripts/query.py bands             # claim-size bands (billed amount)
 python scripts/query.py summary           # store totals at a glance
 python scripts/query.py months            # claims per service month
 python scripts/query.py utilization       # claims per member: buckets, median, top-decile claim share
+python scripts/query.py dxbreadth          # members by distinct-diagnosis-code breadth: shares, denial rate, paid per member
 python -m pytest                    # offline test suite
 ```
 

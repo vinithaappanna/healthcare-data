@@ -1116,3 +1116,37 @@ def test_pairs_cli_command_prints_the_note(tmp_path, capsys):
     assert cli.main(["pairs"], store=tmp_path / "c.csv") == 0
     out = _json.loads(capsys.readouterr().out)
     assert out["pairs_tested"] == 1 and "expected_flags_by_chance" in out and "medical-necessity" in out["note"]
+
+
+def test_member_diagnosis_breadth_groups_and_math(tmp_path):
+    pipe = Pipeline(tmp_path / "claims.csv")
+    pipe.ingest([
+        make_valid("CLM-A1", member_id="MBR-1", diagnosis_code="I10", billed_amount=150.0,
+                   allowed_amount=120.0, paid_amount=100.0),
+        make_valid("CLM-A2", member_id="MBR-1", diagnosis_code="I10", status="denied",
+                   denial_reason="missing prior auth", paid_amount=0.0),
+        make_valid("CLM-B1", member_id="MBR-2", diagnosis_code="I10", billed_amount=300.0,
+                   allowed_amount=250.0, paid_amount=200.0),
+        make_valid("CLM-B2", member_id="MBR-2", diagnosis_code="E11", billed_amount=400.0,
+                   allowed_amount=350.0, paid_amount=300.0),
+        make_valid("CLM-C1", member_id="MBR-3", diagnosis_code="I10"),
+        make_valid("CLM-C2", member_id="MBR-3", diagnosis_code="E11"),
+        make_valid("CLM-C3", member_id="MBR-3", diagnosis_code="J06"),
+    ])
+    out = pipe.member_diagnosis_breadth()
+    assert out["members"] == 3
+    by = {g["breadth"]: g for g in out["groups"]}
+    assert by["1 code"]["members"] == 1 and by["1 code"]["member_share"] == round(1 / 3, 4)
+    assert by["1 code"]["claims"] == 2 and by["1 code"]["denial_rate"] == 0.5
+    assert by["1 code"]["avg_paid_per_member"] == 100.0
+    assert by["2 codes"]["members"] == 1 and by["2 codes"]["avg_paid_per_member"] == 500.0
+    assert by["3+ codes"]["members"] == 1
+    assert [g["breadth"] for g in out["groups"]] == ["1 code", "2 codes", "3+ codes"]
+
+
+def test_member_diagnosis_breadth_empty_store(tmp_path):
+    pipe = Pipeline(tmp_path / "claims.csv")
+    out = pipe.member_diagnosis_breadth()
+    assert out["members"] == 0
+    assert [g["members"] for g in out["groups"]] == [0, 0, 0]
+    assert all(g["member_share"] == 0.0 and g["denial_rate"] == 0.0 for g in out["groups"])

@@ -792,3 +792,20 @@ def test_all_key_lookups_ignore_case_and_surrounding_spaces(tmp_path, capsys):
         assert json.loads(capsys.readouterr().out)[field] == want
     assert cli.main(["claim", "CLM-"], store=path) == 1      # no prefix matching
     capsys.readouterr()
+
+
+def test_dxbreadth_command_empty_and_populated(tmp_path, capsys):
+    import json as _json
+    from healthdata.pipeline import Pipeline
+    from tests.test_pipeline import make_valid
+    path = tmp_path / "claims.csv"
+    assert cli.main(["dxbreadth"], store=path) == 0
+    out = _json.loads(capsys.readouterr().out)
+    assert out["members"] == 0 and "note" in out
+    pipe = Pipeline(path)
+    pipe.ingest([make_valid("CLM-A1", member_id="MBR-1", diagnosis_code="I10"),
+                 make_valid("CLM-A2", member_id="MBR-1", diagnosis_code="E11")])
+    assert cli.main(["dxbreadth"], store=path) == 0
+    out = _json.loads(capsys.readouterr().out)
+    assert out["members"] == 1
+    assert {g["breadth"]: g["members"] for g in out["groups"]} == {"1 code": 0, "2 codes": 1, "3+ codes": 0}
