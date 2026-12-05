@@ -923,6 +923,46 @@ class Pipeline:
                 "scenarios": [{"overturn_rate": r, "claims_touched": round(claims * r, 1),
                                "billed_touched": round(billed * r, 2)} for r in sorted(rates)]}
 
+    def procedure_diagnosis_pairs(self, min_claims: int = 15, top: int = 8, z: float = 1.96) -> dict:
+        """Denial rate for each procedure-code x diagnosis-code pair with at least `min_claims`
+        claims, with a Wilson score interval. A pair is flagged when its interval excludes the
+        overall denial rate. The result also reports how many pairs were tested and about how many
+        would be flagged by chance alone (tested x 5%), so the flag count can be read against that
+        baseline: a count near it says little. Pairs below `min_claims` are not shown. Synthetic
+        data; a screening view for "do these two codes belong together", not a medical-necessity
+        finding."""
+        import math
+
+        if min_claims < 1 or top < 1 or not math.isfinite(z) or z <= 0:
+            raise ValueError("min_claims and top must be 1 or more and z a finite number above 0")
+        cells: dict[tuple[str, str], list[int]] = {}
+        total = denied = 0
+        for r in self.load_store().values():
+            c = cells.setdefault((r["procedure_code"] or "Unknown", r["diagnosis_code"] or "Unknown"), [0, 0])
+            c[0] += 1
+            c[1] += r["status"] == "denied"
+            total += 1
+            denied += r["status"] == "denied"
+        overall = denied / total if total else 0.0
+        rows = []
+        for (proc, dx), (n, d) in cells.items():
+            if n < min_claims:
+                continue
+            p = d / n
+            denom = 1 + z * z / n
+            centre = (p + z * z / (2 * n)) / denom
+            half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denom
+            low, high = max(0.0, centre - half), min(1.0, centre + half)
+            rows.append({"procedure_code": proc, "diagnosis_code": dx, "claims": n, "denied": d,
+                         "denial_rate": round(p, 4), "low": round(low, 4), "high": round(high, 4),
+                         "differs_from_overall": not (low <= overall <= high)})
+        rows.sort(key=lambda r: (-r["claims"], r["procedure_code"], r["diagnosis_code"]))
+        flagged = [r for r in rows if r["differs_from_overall"]]
+        return {"overall_denial_rate": round(overall, 4), "pairs_in_store": len(cells), "pairs_tested": len(rows),
+                "flagged": len(flagged), "expected_flags_by_chance": round(0.05 * len(rows), 1),
+                "flagged_pairs": sorted(flagged, key=lambda r: (-abs(r["denial_rate"] - overall), r["procedure_code"]))[:top],
+                "largest_pairs": rows[:top]}
+
     def repeat_denial_members(self, min_denials: int = 3, top: int = 5) -> list[dict]:
         """Synthetic member ids with at least min_denials denied claims, most
         denials first, with their denial rate. A starting point for an

@@ -1079,3 +1079,40 @@ def test_ingest_rejects_at_the_door_what_the_quality_gates_would_flag(tmp_path):
     reasons = {r["claim_id"]: r["problems"][0] for r in out["rejected"]}
     assert "exceeds allowed_amount" in reasons["CLM-1"] and "exceeds billed_amount" in reasons["CLM-2"]
     assert "unparseable service_date" in reasons["CLM-3"] and "denial_reason on a paid claim" in reasons["CLM-4"]
+
+
+def test_procedure_diagnosis_pairs_flags_an_outlier_pair_and_reports_the_chance_baseline(tmp_path):
+    import pytest
+    pipe = Pipeline(tmp_path / "c.csv")
+    rows = []
+    def add(prefix, proc, dx, n, denied):
+        for i in range(n):
+            den = i < denied
+            rows.append(make_valid(f"CLM-{prefix}-{i}", procedure_code=proc, diagnosis_code=dx,
+                                   **({"status": "denied", "denial_reason": "duplicate claim", "allowed_amount": 0,
+                                       "paid_amount": 0} if den else {})))
+    add("A", "99213", "I10", 100, 10)       # 10% denied
+    add("B", "99214", "E11.9", 100, 10)     # 10%
+    add("C", "27447", "M17.0", 40, 30)      # 75% denied: far above overall
+    add("D", "80053", "R51", 5, 0)          # too thin: hidden
+    pipe.ingest(rows)
+    out = pipe.procedure_diagnosis_pairs(min_claims=15)
+    assert out["pairs_in_store"] == 4 and out["pairs_tested"] == 3
+    assert out["expected_flags_by_chance"] == 0.2 and out["flagged"] == 3     # overall rate is 50/240, so the 10% pairs differ too
+    assert out["flagged_pairs"][0]["procedure_code"] == "27447" and out["flagged_pairs"][0]["denial_rate"] == 0.75
+    assert [r["claims"] for r in out["largest_pairs"]] == [100, 100, 40]
+    assert all("R51" != r["diagnosis_code"] for r in out["largest_pairs"])
+    for bad in ({"min_claims": 0}, {"top": 0}, {"z": float("nan")}, {"z": -1}):
+        with pytest.raises(ValueError):
+            pipe.procedure_diagnosis_pairs(**bad)
+    assert Pipeline(tmp_path / "empty.csv").procedure_diagnosis_pairs()["pairs_tested"] == 0
+
+
+def test_pairs_cli_command_prints_the_note(tmp_path, capsys):
+    import json as _json
+    from healthdata import cli
+    pipe = Pipeline(tmp_path / "c.csv")
+    pipe.ingest([make_valid(f"CLM-{i}") for i in range(20)])
+    assert cli.main(["pairs"], store=tmp_path / "c.csv") == 0
+    out = _json.loads(capsys.readouterr().out)
+    assert out["pairs_tested"] == 1 and "expected_flags_by_chance" in out and "medical-necessity" in out["note"]

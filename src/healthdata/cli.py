@@ -22,6 +22,7 @@
   python scripts/query.py weekday      # claims, denials and denial rate by service weekday
   python scripts/query.py ratespread   # allowed-amount spread across plans, per procedure
   python scripts/query.py dxintervals  # denial rate with 95% interval per diagnosis code
+  python scripts/query.py pairs        # procedure x diagnosis pairs: denial rate with 95% interval, flags vs the chance baseline
   python scripts/query.py pam          # paid per active member by service month (not true PMPM)
   python scripts/query.py reasonmix     # does the denial-reason mix differ by plan? (chi-square, Cramer V)
   python scripts/query.py batchdrift    # is the denial rate steady across ingest batches? (chi-square)
@@ -119,7 +120,7 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     ap_ = sub.add_parser("appealscenario"); ap_.add_argument("--rates", default="0.05,0.1,0.2,0.3"); ap_.add_argument("--exclude", action="append", default=[])
     sub.add_parser("stoploss").add_argument("--attachment", type=float, default=10000.0)
     sub.add_parser("originrates").add_argument("--exact", action="store_true")
-    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "batchdrift", "trendtest", "originmix", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps", "utilization"):
+    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "batchdrift", "trendtest", "originmix", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pairs", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps", "utilization"):
         sub.add_parser(name)        # whole-store views: no key
     args = parser.parse_args(argv)
     pipe = Pipeline(store or Path(__file__).resolve().parents[2] / "data" / "claims.csv")
@@ -205,6 +206,12 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
         print(json.dumps({"diagnoses": pipe.diagnosis_denial_intervals(),
                           "note": "synthetic data, one denial rate for all codes; with many codes about 5% flag by "
                                   "chance, so a flag is a prompt to look, not a finding"}, indent=2))
+        return 0
+    if args.cmd == "pairs":
+        print(json.dumps({**pipe.procedure_diagnosis_pairs(),
+                          "note": "synthetic data; pairs below 15 claims are hidden; compare 'flagged' with "
+                                  "'expected_flags_by_chance' before reading anything into a single pair; not a "
+                                  "medical-necessity finding"}, indent=2))
         return 0
     if args.cmd == "ratespread":
         print(json.dumps({"procedures": pipe.allowed_variation_by_procedure(),

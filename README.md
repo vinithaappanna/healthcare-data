@@ -51,6 +51,7 @@ python scripts/query.py stoploss [--attachment 10000]   # illustrative excess-of
 python scripts/query.py appealscenario [--rates 0.05,0.1] [--exclude "Duplicate claim"]   # hypothetical review-queue sizing: billed dollars touched at assumed overturn rates (not a prediction)
 python scripts/query.py weekday          # denial rate by service weekday (synthetic, no weekday effect modeled)
 python scripts/query.py ratespread        # allowed-amount spread across plans per procedure (synthetic noise, not contract rates)
+python scripts/query.py pairs            # procedure x diagnosis pairs: denial rate with 95% interval, flags vs the chance baseline
 python scripts/query.py dxintervals        # denial rate with 95% interval per diagnosis code (multiple-comparison caveat)
 python scripts/query.py pam                # paid per active member by service month (utilization proxy, not true PMPM)
 python scripts/query.py pareto             # procedure codes holding the most denied billed dollars (charges, not losses)
