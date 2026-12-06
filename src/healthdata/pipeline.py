@@ -1771,6 +1771,39 @@ class Pipeline:
                 "days_with_claims": len(counts), "gaps": gaps[:top],
                 "busiest_day": {"day": busiest[0].isoformat(), "claims": busiest[1]}}
 
+    def member_service_spans(self) -> dict:
+        """Per member, days between first and last service date in the store:
+        bucketed distribution (single day, 1-30, 31-90, 91-180, 181+), median
+        and max. Every span is censored by the store window: a member's first
+        claim here may not be their first claim ever, and the newest members
+        have had little time to span, so short spans dominate by construction.
+        Rows with an unparseable service date are skipped. Synthetic data."""
+        import datetime as _dt
+        import statistics
+        first: dict[str, _dt.date] = {}
+        last: dict[str, _dt.date] = {}
+        for r in self.load_store().values():
+            try:
+                d = _dt.date.fromisoformat(r["service_date"])
+            except (ValueError, TypeError):
+                continue
+            m = r["member_id"]
+            if m not in first or d < first[m]:
+                first[m] = d
+            if m not in last or d > last[m]:
+                last[m] = d
+        spans = [(last[m] - first[m]).days for m in first]
+        if not spans:
+            return {"members": 0, "buckets": []}
+        bands = [("single day", lambda s: s == 0), ("1-30 days", lambda s: 1 <= s <= 30),
+                 ("31-90 days", lambda s: 31 <= s <= 90), ("91-180 days", lambda s: 91 <= s <= 180),
+                 ("181+ days", lambda s: s >= 181)]
+        total = len(spans)
+        return {"members": total, "median_span_days": statistics.median(spans), "max_span_days": max(spans),
+                "buckets": [{"span": name, "members": sum(1 for s in spans if pred(s)),
+                             "share": round(sum(1 for s in spans if pred(s)) / total, 4)}
+                            for name, pred in bands]}
+
     def billed_outliers(self, min_claims: int = 30, top: int = 5) -> list[dict]:
         """Claims whose billed amount sits furthest above their procedure's
         median, as a ratio to that median (procedures under min_claims claims

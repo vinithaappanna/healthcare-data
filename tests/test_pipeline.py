@@ -1150,3 +1150,28 @@ def test_member_diagnosis_breadth_empty_store(tmp_path):
     assert out["members"] == 0
     assert [g["members"] for g in out["groups"]] == [0, 0, 0]
     assert all(g["member_share"] == 0.0 and g["denial_rate"] == 0.0 for g in out["groups"])
+
+
+def test_member_service_spans_buckets_and_math(tmp_path):
+    pipe = Pipeline(tmp_path / "claims.csv")
+    pipe.ingest([
+        make_valid("CLM-S1", member_id="MBR-1", service_date="2026-01-10"),
+        make_valid("CLM-S2", member_id="MBR-1", service_date="2026-01-25"),   # span 15 -> 1-30
+        make_valid("CLM-S3", member_id="MBR-2", service_date="2026-02-01"),
+        make_valid("CLM-S4", member_id="MBR-2", service_date="2026-08-01"),   # span 181 -> 181+
+        make_valid("CLM-S5", member_id="MBR-3", service_date="2026-03-15"),   # single day
+        make_valid("CLM-S6", member_id="MBR-4", service_date="not-a-date"),   # skipped
+    ])
+    out = pipe.member_service_spans()
+    assert out["members"] == 3            # the bad-date row is rejected at ingest, so MBR-4 never lands
+    assert out["median_span_days"] == 15
+    assert out["max_span_days"] == 181
+    by = {b["span"]: b["members"] for b in out["buckets"]}
+    assert by["single day"] == 1 and by["1-30 days"] == 1 and by["31-90 days"] == 0
+    assert by["91-180 days"] == 0 and by["181+ days"] == 1
+    assert sum(b["members"] for b in out["buckets"]) == 3
+
+
+def test_member_service_spans_empty_store(tmp_path):
+    pipe = Pipeline(tmp_path / "claims.csv")
+    assert pipe.member_service_spans() == {"members": 0, "buckets": []}
