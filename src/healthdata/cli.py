@@ -35,6 +35,7 @@
   python scripts/query.py utilization  # claims per member: buckets, median, top-decile claim share
   python scripts/query.py dxbreadth    # members by distinct-diagnosis-code breadth: shares, denial rate, paid per member
   python scripts/query.py memberspan   # per-member first-to-last service date span: bucketed distribution (censored by the store window)
+  python scripts/query.py codemix      # diagnosis mix per top procedure code: top codes, shares, concentration
   python scripts/query.py gaps         # days with no claims between first and last service date
   python scripts/query.py denials      # denial categories and denied dollars by plan
 
@@ -122,7 +123,7 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     ap_ = sub.add_parser("appealscenario"); ap_.add_argument("--rates", default="0.05,0.1,0.2,0.3"); ap_.add_argument("--exclude", action="append", default=[])
     sub.add_parser("stoploss").add_argument("--attachment", type=float, default=10000.0)
     sub.add_parser("originrates").add_argument("--exact", action="store_true")
-    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "batchdrift", "trendtest", "originmix", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pairs", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps", "utilization", "dxbreadth", "memberspan"):
+    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "batchdrift", "trendtest", "originmix", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pairs", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps", "utilization", "dxbreadth", "memberspan", "codemix"):
         sub.add_parser(name)        # whole-store views: no key
     args = parser.parse_args(argv)
     pipe = Pipeline(store or Path(__file__).resolve().parents[2] / "data" / "claims.csv")
@@ -165,6 +166,11 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
                           "note": "spans are censored by the store window: first and last claims here are not "
                                   "necessarily a member's first or last ever, so short spans dominate by construction. "
                                   "Synthetic data"}, indent=2))
+        return 0
+    if args.cmd == "codemix":
+        print(json.dumps({"procedures": pipe.procedure_diagnosis_mix(),
+                          "note": "illustrative synthetic codes; shares describe the generator, not clinical "
+                                  "practice. A coding-pattern view, not a finding"}, indent=2))
         return 0
     if args.cmd == "gaps":
         print(json.dumps({**pipe.service_date_gaps(),

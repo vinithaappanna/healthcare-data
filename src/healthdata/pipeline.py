@@ -1771,6 +1771,31 @@ class Pipeline:
                 "days_with_claims": len(counts), "gaps": gaps[:top],
                 "busiest_day": {"day": busiest[0].isoformat(), "claims": busiest[1]}}
 
+    def procedure_diagnosis_mix(self, top: int = 5, min_claims: int = 30) -> list[dict]:
+        """For the top procedure codes by claim volume (those with at least
+        min_claims): how their claims split across diagnosis codes - the top
+        three codes with shares, the number of distinct codes seen, and the
+        top code's share as a concentration measure. A coding-pattern view:
+        a procedure billed under many different diagnoses reads differently
+        from one billed under a single code. Illustrative synthetic codes;
+        shares describe the generator, not clinical practice."""
+        from collections import Counter
+        claims: Counter = Counter()
+        mix: dict[str, Counter] = {}
+        for r in self.load_store().values():
+            proc = r["procedure_code"] or "Unknown"
+            claims[proc] += 1
+            mix.setdefault(proc, Counter())[r["diagnosis_code"] or "Unknown"] += 1
+        out = []
+        for proc, n in claims.most_common():
+            if n < min_claims or len(out) >= top:
+                continue
+            mc = mix[proc].most_common(3)
+            out.append({"procedure_code": proc, "claims": n, "distinct_diagnoses": len(mix[proc]),
+                        "top_share": round(mc[0][1] / n, 4) if n else 0.0,
+                        "top_diagnoses": [{"diagnosis_code": d, "claims": c, "share": round(c / n, 4)} for d, c in mc]})
+        return out
+
     def member_service_spans(self) -> dict:
         """Per member, days between first and last service date in the store:
         bucketed distribution (single day, 1-30, 31-90, 91-180, 181+), median

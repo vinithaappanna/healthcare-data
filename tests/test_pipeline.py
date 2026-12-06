@@ -1175,3 +1175,25 @@ def test_member_service_spans_buckets_and_math(tmp_path):
 def test_member_service_spans_empty_store(tmp_path):
     pipe = Pipeline(tmp_path / "claims.csv")
     assert pipe.member_service_spans() == {"members": 0, "buckets": []}
+
+
+def test_procedure_diagnosis_mix_shares_and_order(tmp_path):
+    pipe = Pipeline(tmp_path / "claims.csv")
+    batch = [make_valid(f"CLM-M{i:02d}", procedure_code="99213", diagnosis_code="I10") for i in range(6)]
+    batch += [make_valid(f"CLM-N{i:02d}", procedure_code="99213", diagnosis_code="E11") for i in range(3)]
+    batch += [make_valid(f"CLM-O{i:02d}", procedure_code="99213", diagnosis_code="J06") for i in range(1)]
+    batch += [make_valid(f"CLM-P{i:02d}", procedure_code="93000", diagnosis_code="R51") for i in range(2)]
+    pipe.ingest(batch)
+    out = pipe.procedure_diagnosis_mix(top=5, min_claims=2)
+    by = {r["procedure_code"]: r for r in out}
+    assert list(by) == ["99213", "93000"]                      # volume order
+    assert by["99213"]["claims"] == 10 and by["99213"]["distinct_diagnoses"] == 3
+    assert by["99213"]["top_share"] == 0.6
+    assert by["99213"]["top_diagnoses"][0] == {"diagnosis_code": "I10", "claims": 6, "share": 0.6}
+    assert by["93000"]["top_diagnoses"] == [{"diagnosis_code": "R51", "claims": 2, "share": 1.0}]
+    assert pipe.procedure_diagnosis_mix(top=5, min_claims=11) == []   # both under the floor
+
+
+def test_procedure_diagnosis_mix_empty_store(tmp_path):
+    pipe = Pipeline(tmp_path / "claims.csv")
+    assert pipe.procedure_diagnosis_mix() == []
