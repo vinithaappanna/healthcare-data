@@ -1224,3 +1224,39 @@ def test_repeat_procedures_empty_store(tmp_path):
     pipe = Pipeline(tmp_path / "claims.csv")
     out = pipe.repeat_procedures()
     assert out["members"] == 0 and out["groups"] == 0 and out["top"] == []
+
+
+def _denied(cid, member, proc, day, reason="missing prior auth"):
+    return make_valid(cid, member_id=member, procedure_code=proc, service_date=day, status="denied",
+                      denial_reason=reason, paid_amount=0.0)
+
+
+def test_denial_followups_later_paid_same_member_and_procedure(tmp_path):
+    pipe = Pipeline(tmp_path / "claims.csv")
+    pipe.ingest([
+        _denied("CLM-D1", "MBR-1", "99213", "2026-03-01"),
+        make_valid("CLM-P1", member_id="MBR-1", procedure_code="99213", service_date="2026-03-20"),   # later paid: hit
+        _denied("CLM-D2", "MBR-2", "99213", "2026-03-01"),
+        make_valid("CLM-P2", member_id="MBR-2", procedure_code="99213", service_date="2026-03-01"),   # same day: not later
+        _denied("CLM-D3", "MBR-3", "99213", "2026-03-01"),
+        make_valid("CLM-P3", member_id="MBR-3", procedure_code="93000", service_date="2026-04-01"),   # other procedure
+        _denied("CLM-D4", "MBR-4", "99213", "2026-03-01"),
+        make_valid("CLM-P4", member_id="MBR-5", procedure_code="99213", service_date="2026-04-01"),   # other member
+    ])
+    out = pipe.denial_followups()
+    assert out["denied_claims"] == 4 and out["with_later_paid"] == 1 and out["share"] == 0.25
+    assert out["by_reason"] == []                  # one reason with 4 denials, under the 20 floor
+
+
+def test_denial_followups_reason_rows_and_empty_store(tmp_path):
+    pipe = Pipeline(tmp_path / "claims.csv")
+    assert pipe.denial_followups() == {"denied_claims": 0, "with_later_paid": 0, "share": 0.0, "by_reason": []}
+    batch = []
+    for i in range(20):
+        m = f"MBR-{i:02d}"
+        batch.append(_denied(f"CLM-X{i:02d}", m, "99213", "2026-03-01", "timely filing exceeded"))
+        if i < 5:
+            batch.append(make_valid(f"CLM-Y{i:02d}", member_id=m, procedure_code="99213", service_date="2026-05-01"))
+    pipe.ingest(batch)
+    out = pipe.denial_followups()
+    assert out["by_reason"] == [{"reason": "timely filing exceeded", "denied": 20, "with_later_paid": 5, "share": 0.25}]

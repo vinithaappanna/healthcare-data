@@ -1828,6 +1828,44 @@ class Pipeline:
                          "first": min(g["dates"]).isoformat(), "last": max(g["dates"]).isoformat()}
                         for k, g in top_groups]}
 
+    def denial_followups(self) -> dict:
+        """For each denied claim, was the same member later paid for the same
+        procedure code? "Later" means a paid claim with a strictly later
+        service date. Reports denied claims, how many have such a later paid
+        claim, the share, and the share by denial reason (reasons with fewer
+        than 20 denied claims are folded into no row). A later paid claim can
+        be a resubmission or a separate, ordinary visit; the data has no link
+        between claims, so this is an upper-bound proxy for recovery, not a
+        measured one. Rows with an unparseable service date are skipped.
+        Synthetic data."""
+        import datetime as _dt
+        paid_dates: dict[tuple, list] = {}
+        denied = []
+        for r in self.load_store().values():
+            try:
+                d = _dt.date.fromisoformat(r["service_date"])
+            except (ValueError, TypeError):
+                continue
+            key = (r["member_id"], r["procedure_code"])
+            if r["status"] == "paid":
+                paid_dates.setdefault(key, []).append(d)
+            elif r["status"] == "denied":
+                denied.append((key, d, r["denial_reason"] or "Unknown"))
+        by_reason: dict[str, list] = {}
+        hit_total = 0
+        for key, d, reason in denied:
+            hit = any(p > d for p in paid_dates.get(key, ()))
+            hit_total += hit
+            c = by_reason.setdefault(reason, [0, 0])
+            c[0] += 1
+            c[1] += hit
+        n = len(denied)
+        return {"denied_claims": n, "with_later_paid": hit_total,
+                "share": round(hit_total / n, 4) if n else 0.0,
+                "by_reason": [{"reason": k, "denied": v[0], "with_later_paid": v[1],
+                               "share": round(v[1] / v[0], 4)}
+                              for k, v in sorted(by_reason.items(), key=lambda kv: (-kv[1][0], kv[0])) if v[0] >= 20]}
+
     def member_service_spans(self) -> dict:
         """Per member, days between first and last service date in the store:
         bucketed distribution (single day, 1-30, 31-90, 91-180, 181+), median

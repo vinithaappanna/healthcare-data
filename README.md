@@ -76,6 +76,7 @@ python scripts/query.py dxbreadth          # members by distinct-diagnosis-code 
 python scripts/query.py memberspan         # per-member first-to-last service date span: bucketed distribution (censored by the store window)
 python scripts/query.py codemix            # diagnosis mix per top procedure code: top codes, shares, concentration
 python scripts/query.py repeatvisits       # members with the same procedure on distinct service dates (repeat services, not same-day duplicates)
+python scripts/query.py denialfollowup    # denied claims where the same member was later paid for the same procedure (upper-bound recovery proxy)
 python -m pytest                    # offline test suite
 ```
 
