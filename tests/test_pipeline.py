@@ -1260,3 +1260,24 @@ def test_denial_followups_reason_rows_and_empty_store(tmp_path):
     pipe.ingest(batch)
     out = pipe.denial_followups()
     assert out["by_reason"] == [{"reason": "timely filing exceeded", "denied": 20, "with_later_paid": 5, "share": 0.25}]
+
+
+def test_first_claim_denial_counts_duplicate_exclusion_and_empty(tmp_path):
+    pipe = Pipeline(tmp_path / "claims.csv")
+    assert pipe.first_claim_denial()["first_claims"] == 0
+    pipe.ingest([
+        make_valid("CLM-F1", member_id="MBR-1", service_date="2026-01-01"),
+        _denied("CLM-F2", "MBR-1", "99213", "2026-01-05", "duplicate claim"),
+        make_valid("CLM-F3", member_id="MBR-2", service_date="2026-01-01", procedure_code="93000"),
+        _denied("CLM-F4", "MBR-2", "99213", "2026-01-09", "timely filing exceeded"),
+        _denied("CLM-F5", "MBR-3", "99213", "2026-01-02"),                 # single claim: first only, denied
+    ])
+    out = pipe.first_claim_denial()
+    assert out["first_claims"] == 3 and out["later_claims"] == 2
+    assert out["all_denials"]["first_denied"] == 1 and out["all_denials"]["later_denied"] == 2
+    assert out["excluding_duplicate_claim_denials"]["later_denied"] == 1     # the duplicate-claim denial is dropped
+    assert out["all_denials"]["first_rate"] == round(1 / 3, 4) and out["all_denials"]["later_rate"] == 1.0
+    assert out["all_denials"]["p_value"] is not None
+    only = Pipeline(tmp_path / "one.csv")
+    only.ingest([make_valid("CLM-G1", member_id="MBR-1")])
+    assert only.first_claim_denial()["all_denials"]["p_value"] is None       # no later claims: no test

@@ -1866,6 +1866,49 @@ class Pipeline:
                                "share": round(v[1] / v[0], 4)}
                               for k, v in sorted(by_reason.items(), key=lambda kv: (-kv[1][0], kv[0])) if v[0] >= 20]}
 
+    def first_claim_denial(self) -> dict:
+        """Denial rate on each member's first claim in the store (earliest
+        service date, ties broken by claim id) against all their later claims,
+        with a two-sided two-proportion z-test p-value. A second pair of rates
+        leaves out denials with the reason "duplicate claim", because a
+        duplicate can only be denied once an earlier claim exists, so those
+        denials land on later claims by construction. "First" means first in
+        this store, not first ever, and claim counts per member differ, so a
+        gap is a prompt to look, not a finding. Rows with an unparseable
+        service date are skipped. Synthetic data."""
+        import datetime as _dt
+        import math
+        by_member: dict[str, list] = {}
+        for r in self.load_store().values():
+            try:
+                d = _dt.date.fromisoformat(r["service_date"])
+            except (ValueError, TypeError):
+                continue
+            by_member.setdefault(r["member_id"], []).append(
+                (d, r["claim_id"], r["status"] == "denied", r["denial_reason"] == "duplicate claim"))
+
+        def compare(skip_duplicates: bool) -> tuple:
+            fn = fd = ln = ld = 0
+            for rows in by_member.values():
+                rows = sorted(rows)
+                flags = [bool(x[2] and not (skip_duplicates and x[3])) for x in rows]
+                fn += 1
+                fd += flags[0]
+                ln += len(rows) - 1
+                ld += sum(flags[1:])
+            out = {"first_denied": fd, "later_denied": ld,
+                   "first_rate": round(fd / fn, 4) if fn else 0.0,
+                   "later_rate": round(ld / ln, 4) if ln else 0.0, "p_value": None}
+            if fn and ln and 0 < fd + ld < fn + ln:
+                pool = (fd + ld) / (fn + ln)
+                z = (fd / fn - ld / ln) / math.sqrt(pool * (1 - pool) * (1 / fn + 1 / ln))
+                out["p_value"] = round(math.erfc(abs(z) / math.sqrt(2)), 4)
+            return out, fn, ln
+
+        all_, fn, ln = compare(False)
+        excl, _, _ = compare(True)
+        return {"first_claims": fn, "later_claims": ln, "all_denials": all_, "excluding_duplicate_claim_denials": excl}
+
     def member_service_spans(self) -> dict:
         """Per member, days between first and last service date in the store:
         bucketed distribution (single day, 1-30, 31-90, 91-180, 181+), median
