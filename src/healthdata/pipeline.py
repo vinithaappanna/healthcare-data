@@ -1796,6 +1796,38 @@ class Pipeline:
                         "top_diagnoses": [{"diagnosis_code": d, "claims": c, "share": round(c / n, 4)} for d, c in mc]})
         return out
 
+    def repeat_procedures(self, min_visits: int = 2, top: int = 5) -> dict:
+        """Members who receive the same procedure code on at least min_visits
+        DISTINCT service dates: how many members and member/procedure groups
+        qualify, their claims and paid dollars, and the top groups by visit
+        count. Different dates make these repeat services, not the same-day
+        same-procedure groups that `potential_duplicates` screens; repeat
+        services can be a normal course of care, so this is a utilization
+        pattern, not a finding. Rows with an unparseable service date are
+        skipped. Synthetic data."""
+        import datetime as _dt
+        groups: dict[tuple, dict] = {}
+        for r in self.load_store().values():
+            try:
+                d = _dt.date.fromisoformat(r["service_date"])
+            except (ValueError, TypeError):
+                continue
+            key = (r["member_id"], r["procedure_code"] or "Unknown")
+            g = groups.setdefault(key, {"dates": set(), "claims": 0, "paid": 0.0})
+            g["dates"].add(d)
+            g["claims"] += 1
+            g["paid"] += float(r["paid_amount"] or 0)
+        qual = [(k, g) for k, g in groups.items() if len(g["dates"]) >= min_visits]
+        members = {k[0] for k, _ in qual}
+        top_groups = sorted(qual, key=lambda kg: (-len(kg[1]["dates"]), kg[0][0], kg[0][1]))[:max(top, 0)]
+        return {"min_visits": min_visits, "members": len(members), "groups": len(qual),
+                "claims": sum(g["claims"] for _, g in qual),
+                "paid": round(sum(g["paid"] for _, g in qual), 2),
+                "top": [{"member_id": k[0], "procedure_code": k[1], "visits": len(g["dates"]),
+                         "claims": g["claims"], "paid": round(g["paid"], 2),
+                         "first": min(g["dates"]).isoformat(), "last": max(g["dates"]).isoformat()}
+                        for k, g in top_groups]}
+
     def member_service_spans(self) -> dict:
         """Per member, days between first and last service date in the store:
         bucketed distribution (single day, 1-30, 31-90, 91-180, 181+), median

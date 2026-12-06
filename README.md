@@ -75,6 +75,7 @@ python scripts/query.py utilization       # claims per member: buckets, median, 
 python scripts/query.py dxbreadth          # members by distinct-diagnosis-code breadth: shares, denial rate, paid per member
 python scripts/query.py memberspan         # per-member first-to-last service date span: bucketed distribution (censored by the store window)
 python scripts/query.py codemix            # diagnosis mix per top procedure code: top codes, shares, concentration
+python scripts/query.py repeatvisits       # members with the same procedure on distinct service dates (repeat services, not same-day duplicates)
 python -m pytest                    # offline test suite
 ```
 

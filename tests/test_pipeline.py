@@ -1197,3 +1197,30 @@ def test_procedure_diagnosis_mix_shares_and_order(tmp_path):
 def test_procedure_diagnosis_mix_empty_store(tmp_path):
     pipe = Pipeline(tmp_path / "claims.csv")
     assert pipe.procedure_diagnosis_mix() == []
+
+
+def test_repeat_procedures_distinct_dates_and_top(tmp_path):
+    pipe = Pipeline(tmp_path / "claims.csv")
+    pipe.ingest([
+        make_valid("CLM-R1", member_id="MBR-1", procedure_code="99213", service_date="2026-01-05"),
+        make_valid("CLM-R2", member_id="MBR-1", procedure_code="99213", service_date="2026-01-05"),  # same day: not a second visit
+        make_valid("CLM-R3", member_id="MBR-1", procedure_code="99213", service_date="2026-02-05"),
+        make_valid("CLM-R4", member_id="MBR-1", procedure_code="93000", service_date="2026-03-01"),  # one visit only
+        make_valid("CLM-R5", member_id="MBR-2", procedure_code="99213", service_date="2026-01-10"),
+        make_valid("CLM-R6", member_id="MBR-2", procedure_code="99213", service_date="2026-01-20"),
+        make_valid("CLM-R7", member_id="MBR-2", procedure_code="99213", service_date="2026-01-30"),
+        make_valid("CLM-R8", member_id="MBR-3", procedure_code="85025", service_date="not-a-date"),   # skipped
+    ])
+    out = pipe.repeat_procedures(min_visits=2, top=5)
+    assert out["members"] == 2 and out["groups"] == 2
+    assert out["claims"] == 3 + 3   # MBR-1/99213: 3 claims on 2 dates; MBR-2/99213: 3 claims on 3 dates
+    assert out["top"][0]["member_id"] == "MBR-2" and out["top"][0]["visits"] == 3
+    assert out["top"][1] == {"member_id": "MBR-1", "procedure_code": "99213", "visits": 2,
+                             "claims": 3, "paid": 180.0, "first": "2026-01-05", "last": "2026-02-05"}
+    assert pipe.repeat_procedures(min_visits=4)["groups"] == 0
+
+
+def test_repeat_procedures_empty_store(tmp_path):
+    pipe = Pipeline(tmp_path / "claims.csv")
+    out = pipe.repeat_procedures()
+    assert out["members"] == 0 and out["groups"] == 0 and out["top"] == []
