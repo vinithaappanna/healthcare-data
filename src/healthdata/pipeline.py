@@ -1942,6 +1942,29 @@ class Pipeline:
         return {"overall": row(tot),
                 "plans": [{"plan": k, **row(v)} for k, v in sorted(by.items()) if v["claims"] >= min_claims]}
 
+    def round_amount_claims(self, min_claims: int = 30) -> dict:
+        """Share of claims (all statuses) whose billed amount is a whole-dollar
+        figure, overall and per plan (plans under min_claims skipped). With
+        amounts held to cents, about 1% of random values land on whole
+        dollars, so a much higher share can point at manual entry, estimates
+        or a rounding step in a feed; a review prompt, not a finding. Rows
+        with a blank or non-numeric billed amount are skipped. Synthetic data."""
+        tot = {"claims": 0, "whole_dollar": 0}
+        by: dict[str, dict] = {}
+        for r in self.load_store().values():
+            try:
+                c = round(float(r["billed_amount"]) * 100)
+            except (TypeError, ValueError):
+                continue
+            for t in (tot, by.setdefault(r["plan_type"] or "Unknown", {"claims": 0, "whole_dollar": 0})):
+                t["claims"] += 1
+                t["whole_dollar"] += c % 100 == 0
+        def row(t):
+            n = t["claims"]
+            return {**t, "share": round(t["whole_dollar"] / n, 4) if n else 0.0}
+        return {"overall": row(tot),
+                "plans": [{"plan": k, **row(v)} for k, v in sorted(by.items()) if v["claims"] >= min_claims]}
+
     def member_service_spans(self) -> dict:
         """Per member, days between first and last service date in the store:
         bucketed distribution (single day, 1-30, 31-90, 91-180, 181+), median

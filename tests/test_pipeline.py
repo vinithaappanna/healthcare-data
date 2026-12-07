@@ -1299,3 +1299,18 @@ def test_zero_discount_claims_shares_denied_excluded_and_floor(tmp_path):
     assert [p["plan"] for p in out["plans"]] == ["PPO"]                      # HMO has 1 claim, under the floor
     ppo = out["plans"][0]
     assert ppo["no_discount_share"] == 0.5 and ppo["no_cost_share_share"] == 0.5
+
+
+def test_round_amount_claims_counts_whole_dollars_all_statuses_and_floor(tmp_path):
+    pipe = Pipeline(tmp_path / "claims.csv")
+    assert pipe.round_amount_claims()["overall"]["claims"] == 0
+    pipe.ingest([
+        make_valid("CLM-R1", plan_type="PPO", billed_amount=100.0, allowed_amount=80.0, paid_amount=60.0),
+        make_valid("CLM-R2", plan_type="PPO", billed_amount=100.5, allowed_amount=80.0, paid_amount=60.0),
+        make_valid("CLM-R3", plan_type="PPO", billed_amount=250.0, allowed_amount=80.0, paid_amount=60.0),
+        make_valid("CLM-R4", plan_type="PPO", billed_amount=99.99, allowed_amount=80.0, paid_amount=60.0),
+        make_valid("CLM-R5", plan_type="HMO", billed_amount=100.0, allowed_amount=80.0, paid_amount=60.0),
+    ])
+    out = pipe.round_amount_claims(min_claims=4)
+    assert out["overall"]["claims"] == 5 and out["overall"]["whole_dollar"] == 3
+    assert [p["plan"] for p in out["plans"]] == ["PPO"] and out["plans"][0]["share"] == 0.5
