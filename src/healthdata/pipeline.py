@@ -1965,6 +1965,34 @@ class Pipeline:
         return {"overall": row(tot),
                 "plans": [{"plan": k, **row(v)} for k, v in sorted(by.items()) if v["claims"] >= min_claims]}
 
+    def member_attribute_conflicts(self) -> dict:
+        """Members whose claims carry more than one plan type or more than one
+        age band. A member normally has one of each over a short window, so
+        conflicts point at an ID collision, a plan change or a feed that
+        assigns attributes per claim; a review prompt, not a finding. Blank
+        values are ignored. Synthetic data."""
+        plans: dict[str, set] = {}
+        ages: dict[str, set] = {}
+        for r in self.load_store().values():
+            m = r["member_id"]
+            if not m:
+                continue
+            ps = plans.setdefault(m, set())
+            as_ = ages.setdefault(m, set())
+            if r["plan_type"]:
+                ps.add(r["plan_type"])
+            if r["age_band"]:
+                as_.add(r["age_band"])
+        n = len(plans)
+        multi_plan = sum(len(v) > 1 for v in plans.values())
+        multi_age = sum(len(v) > 1 for v in ages.values())
+        either = sum(len(plans[m]) > 1 or len(ages[m]) > 1 for m in plans)
+        def sh(x):
+            return round(x / n, 4) if n else 0.0
+        return {"members": n, "multi_plan": multi_plan, "multi_plan_share": sh(multi_plan),
+                "multi_age_band": multi_age, "multi_age_band_share": sh(multi_age),
+                "either": either, "either_share": sh(either)}
+
     def member_service_spans(self) -> dict:
         """Per member, days between first and last service date in the store:
         bucketed distribution (single day, 1-30, 31-90, 91-180, 181+), median

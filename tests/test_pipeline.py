@@ -1314,3 +1314,19 @@ def test_round_amount_claims_counts_whole_dollars_all_statuses_and_floor(tmp_pat
     out = pipe.round_amount_claims(min_claims=4)
     assert out["overall"]["claims"] == 5 and out["overall"]["whole_dollar"] == 3
     assert [p["plan"] for p in out["plans"]] == ["PPO"] and out["plans"][0]["share"] == 0.5
+
+
+def test_member_attribute_conflicts_counts_plan_and_age_changes(tmp_path):
+    pipe = Pipeline(tmp_path / "claims.csv")
+    assert pipe.member_attribute_conflicts()["members"] == 0
+    pipe.ingest([
+        make_valid("CLM-M1", member_id="MBR-1", plan_type="PPO", age_band="30-44"),
+        make_valid("CLM-M2", member_id="MBR-1", plan_type="HMO", age_band="30-44"),    # plan conflict
+        make_valid("CLM-M3", member_id="MBR-2", plan_type="PPO", age_band="30-44"),
+        make_valid("CLM-M4", member_id="MBR-2", plan_type="PPO", age_band="45-59"),    # age conflict
+        make_valid("CLM-M5", member_id="MBR-3", plan_type="PPO", age_band="30-44"),
+        make_valid("CLM-M6", member_id="MBR-3", plan_type="PPO", age_band="30-44"),
+    ])
+    out = pipe.member_attribute_conflicts()
+    assert out == {"members": 3, "multi_plan": 1, "multi_plan_share": 0.3333, "multi_age_band": 1,
+                   "multi_age_band_share": 0.3333, "either": 2, "either_share": 0.6667}
