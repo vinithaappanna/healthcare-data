@@ -1909,6 +1909,39 @@ class Pipeline:
         excl, _, _ = compare(True)
         return {"first_claims": fn, "later_claims": ln, "all_denials": all_, "excluding_duplicate_claim_denials": excl}
 
+    def zero_discount_claims(self, min_claims: int = 30) -> dict:
+        """Share of non-denied claims where the allowed amount equals the billed
+        amount (no contractual discount) and where paid equals allowed (no
+        member cost share), overall and per plan (plans under min_claims are
+        skipped). Amounts are compared to the cent. Real contracts often
+        discount most claims, so a high share can point at fee-schedule or feed
+        gaps, but it can also be a normal capitated or self-pay line; this is a
+        review prompt, not a finding. Claims with a blank or non-numeric amount
+        are skipped. Synthetic data."""
+        def cents(v):
+            try:
+                return round(float(v) * 100)
+            except (TypeError, ValueError):
+                return None
+        tot = {"claims": 0, "no_discount": 0, "no_cost_share": 0}
+        by: dict[str, dict] = {}
+        for r in self.load_store().values():
+            if r["status"] == "denied":
+                continue
+            b, al, pd_ = cents(r["billed_amount"]), cents(r["allowed_amount"]), cents(r["paid_amount"])
+            if None in (b, al, pd_):
+                continue
+            for t in (tot, by.setdefault(r["plan_type"] or "Unknown", {"claims": 0, "no_discount": 0, "no_cost_share": 0})):
+                t["claims"] += 1
+                t["no_discount"] += al == b
+                t["no_cost_share"] += pd_ == al
+        def row(t):
+            n = t["claims"]
+            return {**t, "no_discount_share": round(t["no_discount"] / n, 4) if n else 0.0,
+                    "no_cost_share_share": round(t["no_cost_share"] / n, 4) if n else 0.0}
+        return {"overall": row(tot),
+                "plans": [{"plan": k, **row(v)} for k, v in sorted(by.items()) if v["claims"] >= min_claims]}
+
     def member_service_spans(self) -> dict:
         """Per member, days between first and last service date in the store:
         bucketed distribution (single day, 1-30, 31-90, 91-180, 181+), median

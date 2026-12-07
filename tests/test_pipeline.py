@@ -1281,3 +1281,21 @@ def test_first_claim_denial_counts_duplicate_exclusion_and_empty(tmp_path):
     only = Pipeline(tmp_path / "one.csv")
     only.ingest([make_valid("CLM-G1", member_id="MBR-1")])
     assert only.first_claim_denial()["all_denials"]["p_value"] is None       # no later claims: no test
+
+
+def test_zero_discount_claims_shares_denied_excluded_and_floor(tmp_path):
+    pipe = Pipeline(tmp_path / "claims.csv")
+    assert pipe.zero_discount_claims()["overall"]["claims"] == 0
+    pipe.ingest([
+        make_valid("CLM-Z1", plan_type="PPO", billed_amount=100.0, allowed_amount=100.0, paid_amount=100.0),   # no discount, no cost share
+        make_valid("CLM-Z2", plan_type="PPO", billed_amount=100.0, allowed_amount=80.0, paid_amount=80.0),     # discount, no cost share
+        make_valid("CLM-Z3", plan_type="PPO", billed_amount=100.0, allowed_amount=100.0, paid_amount=70.0),    # no discount, cost share
+        make_valid("CLM-Z4", plan_type="PPO", billed_amount=100.0, allowed_amount=80.0, paid_amount=60.0),     # neither
+        _denied("CLM-Z5", "MBR-9", "99213", "2026-03-01"),                                                      # denied: excluded
+        make_valid("CLM-Z6", plan_type="HMO", billed_amount=100.0, allowed_amount=100.0, paid_amount=100.0),
+    ])
+    out = pipe.zero_discount_claims(min_claims=4)
+    assert out["overall"]["claims"] == 5 and out["overall"]["no_discount"] == 3 and out["overall"]["no_cost_share"] == 3
+    assert [p["plan"] for p in out["plans"]] == ["PPO"]                      # HMO has 1 claim, under the floor
+    ppo = out["plans"][0]
+    assert ppo["no_discount_share"] == 0.5 and ppo["no_cost_share_share"] == 0.5
