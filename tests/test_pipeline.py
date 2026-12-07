@@ -1330,3 +1330,16 @@ def test_member_attribute_conflicts_counts_plan_and_age_changes(tmp_path):
     out = pipe.member_attribute_conflicts()
     assert out == {"members": 3, "multi_plan": 1, "multi_plan_share": 0.3333, "multi_age_band": 1,
                    "multi_age_band_share": 0.3333, "either": 2, "either_share": 0.6667}
+
+
+def test_denial_by_billed_quartile_cuts_ties_and_floor(tmp_path):
+    pipe = Pipeline(tmp_path / "claims.csv")
+    assert pipe.denial_by_billed_quartile()["claims"] == 0
+    rows = [make_valid(f"CLM-B{i}", billed_amount=float(100 + i), allowed_amount=50.0, paid_amount=40.0)
+            for i in range(8)]                                      # billed 100..107
+    rows[7] = _denied("CLM-B7", "MBR-9", "99213", "2026-03-01")        # denied row keeps its own billed amount
+    pipe.ingest(rows)
+    out = pipe.denial_by_billed_quartile(min_claims=2)
+    assert out["claims"] == 8 and len(out["cut_points"]) == 3
+    assert [q["claims"] for q in out["quartiles"]] == [2, 2, 2, 2] and sum(q["denied"] for q in out["quartiles"]) == 1
+    assert all(q["denial_rate"] is None for q in pipe.denial_by_billed_quartile(min_claims=3)["quartiles"])

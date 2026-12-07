@@ -1993,6 +1993,39 @@ class Pipeline:
                 "multi_age_band": multi_age, "multi_age_band_share": sh(multi_age),
                 "either": either, "either_share": sh(either)}
 
+    def denial_by_billed_quartile(self, min_claims: int = 30) -> dict:
+        """Denial rate by billed-amount quartile, using cut points from all claims
+        with a numeric billed amount (nearest-rank 25th, 50th and 75th
+        percentiles). Claims at a cut point fall in the lower quartile.
+        Quartiles under min_claims claims get no rate. Descriptive: billed
+        amount is tied to procedure mix, so a gap here is a prompt to look at
+        procedures, not evidence that size drives denials. Rows with a blank or
+        non-numeric billed amount are skipped. Synthetic data."""
+        import math
+        pts = []
+        for r in self.load_store().values():
+            try:
+                b = float(r["billed_amount"])
+            except (TypeError, ValueError):
+                continue
+            if math.isfinite(b):
+                pts.append((b, r["status"] == "denied"))
+        n = len(pts)
+        if n == 0:
+            return {"claims": 0, "cut_points": [], "quartiles": []}
+        vals = sorted(b for b, _ in pts)
+        cuts = [vals[max(0, math.ceil(q * n) - 1)] for q in (0.25, 0.5, 0.75)]
+        agg = [[0, 0] for _ in range(4)]
+        for b, den in pts:
+            i = sum(b > c for c in cuts)
+            agg[i][0] += 1
+            agg[i][1] += den
+        names = ["Q1 (lowest)", "Q2", "Q3", "Q4 (highest)"]
+        return {"claims": n, "cut_points": cuts,
+                "quartiles": [{"quartile": names[i], "claims": c, "denied": d,
+                               "denial_rate": round(d / c, 4) if c >= min_claims else None}
+                              for i, (c, d) in enumerate(agg)]}
+
     def member_service_spans(self) -> dict:
         """Per member, days between first and last service date in the store:
         bucketed distribution (single day, 1-30, 31-90, 91-180, 181+), median
