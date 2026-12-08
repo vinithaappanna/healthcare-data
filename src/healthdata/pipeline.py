@@ -684,6 +684,32 @@ class Pipeline:
         return {"members": n, "top_members": k, "top_share_of_paid": round(sum(vals[:k]) / grand, 4),
                 "gini": round(gini, 4)}
 
+    def claim_paid_concentration(self, fractions: tuple = (0.01, 0.05, 0.1), min_claims: int = 50) -> dict:
+        """Claim-level concentration of paid dollars: among claims with a
+        positive finite paid amount, the share of paid dollars held by the top
+        1%, 5% and 10% of those claims (at least one claim each), plus the
+        largest single claim's share. memberconc measures concentration across
+        members; this measures it across claims, which is the view a stop-loss
+        or large-claim review looks at. Denied, zero-paid, blank and
+        non-numeric paid amounts are skipped. Returns {"claims": n} only below
+        `min_claims`. Synthetic data: the pattern reflects the generator."""
+        import math
+        vals = []
+        for r in self.load_store().values():
+            try:
+                v = float(r["paid_amount"])
+            except (TypeError, ValueError):
+                continue
+            if r["status"] != "denied" and math.isfinite(v) and v > 0:
+                vals.append(v)
+        n, grand = len(vals), sum(vals)
+        if n < min_claims:
+            return {"claims": n}
+        vals.sort(reverse=True)
+        tops = [{"top_fraction": f, "claims": max(1, int(n * f)),
+                 "share_of_paid": round(sum(vals[:max(1, int(n * f))]) / grand, 4)} for f in fractions]
+        return {"claims": n, "paid_total": round(grand, 2), "tops": tops, "largest_claim_share": round(vals[0] / grand, 4)}
+
     def denials_by_weekday(self, min_claims: int = 30) -> list[dict]:
         """Claims, denials and denial rate by service-date weekday (Monday
         first). Weekdays under `min_claims` are listed but flagged `low_volume`.

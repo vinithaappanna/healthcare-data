@@ -809,3 +809,24 @@ def test_dxbreadth_command_empty_and_populated(tmp_path, capsys):
     out = _json.loads(capsys.readouterr().out)
     assert out["members"] == 1
     assert {g["breadth"]: g["members"] for g in out["groups"]} == {"1 code": 0, "2 codes": 1, "3+ codes": 0}
+
+
+def test_claim_paid_concentration_shares_skips_and_floor(tmp_path, capsys):
+    path = tmp_path / "c.csv"
+    pipe = Pipeline(path)
+    claims = [make_valid(f"CLM-{i:03d}", member_id=f"MBR-{i:04d}", billed_amount=1000, allowed_amount=900, paid_amount=10)
+              for i in range(98)]
+    claims.append(make_valid("CLM-BIG", member_id="MBR-9000", billed_amount=1000, allowed_amount=900, paid_amount=900))
+    claims.append(make_valid("CLM-DEN", member_id="MBR-9001", billed_amount=500, allowed_amount=0, paid_amount=0,
+                             status="denied", denial_reason="duplicate claim"))
+    pipe.ingest(claims)
+    out = pipe.claim_paid_concentration()
+    assert out["claims"] == 99                                   # the denied claim is skipped
+    assert out["paid_total"] == 1880.0                           # 98 * 10 + 900
+    assert out["largest_claim_share"] == round(900 / 1880, 4)
+    top1 = out["tops"][0]
+    assert top1["claims"] == 1 and top1["share_of_paid"] == round(900 / 1880, 4)
+    assert out["tops"][2]["claims"] == 9 and out["tops"][2]["share_of_paid"] == round((900 + 80) / 1880, 4)
+    assert Pipeline(tmp_path / "none.csv").claim_paid_concentration() == {"claims": 0}
+    assert cli.main(["claimconc"], store=path) == 0
+    assert "share_of_paid" in capsys.readouterr().out
