@@ -2056,6 +2056,38 @@ class Pipeline:
         return {"batches": len(rows), "unmatched_ids": other, "range_total": tot_range, "missing_total": tot_missing,
                 "missing_share": round(tot_missing / tot_range, 4) if tot_range else 0.0, "worst": rows[:top]}
 
+    def diagnosis_letter_summary(self, min_claims: int = 30) -> dict:
+        """Claims grouped by the first letter of the diagnosis code (an
+        ICD-10-style code starts with a letter that roughly marks a chapter,
+        for example I for circulatory and E for endocrine). Per letter: claims,
+        denial rate, and average paid among non-denied claims. Letters under
+        min_claims claims are left out (counted in skipped_letters). The codes
+        in this repo are illustrative, a letter is a coarse grouping and not a
+        clinical category, and a rate gap is a prompt to look, not a finding.
+        Blank diagnosis codes are counted separately. Synthetic data."""
+        agg: dict[str, list] = {}
+        blank = 0
+        for r in self.load_store().values():
+            dx = (r["diagnosis_code"] or "").strip().upper()
+            if not dx:
+                blank += 1
+                continue
+            a = agg.setdefault(dx[0], [0, 0, 0, 0.0])
+            a[0] += 1
+            if r["status"] == "denied":
+                a[1] += 1
+            else:
+                try:
+                    a[2] += 1
+                    a[3] += float(r["paid_amount"])
+                except (TypeError, ValueError):
+                    a[2] -= 1
+        rows = [{"letter": k, "claims": a[0], "denial_rate": round(a[1] / a[0], 4),
+                 "avg_paid_non_denied": round(a[3] / a[2], 2) if a[2] else None}
+                for k, a in agg.items() if a[0] >= min_claims]
+        rows.sort(key=lambda r: (-r["claims"], r["letter"]))
+        return {"letters": rows, "skipped_letters": sum(a[0] < min_claims for a in agg.values()), "blank_codes": blank}
+
     def member_service_spans(self) -> dict:
         """Per member, days between first and last service date in the store:
         bucketed distribution (single day, 1-30, 31-90, 91-180, 181+), median

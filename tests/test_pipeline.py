@@ -1354,3 +1354,16 @@ def test_claim_sequence_gaps_per_batch_and_unmatched_ids(tmp_path):
     assert out["batches"] == 2 and out["unmatched_ids"] == 1
     assert out["range_total"] == 7 and out["missing_total"] == 2 and out["missing_share"] == 0.2857
     assert out["worst"][0] == {"batch": "00001", "claims": 3, "range": 5, "missing": 2, "missing_share": 0.4}
+
+
+def test_diagnosis_letter_summary_rates_floor_and_case(tmp_path):
+    pipe = Pipeline(tmp_path / "claims.csv")
+    empty = pipe.diagnosis_letter_summary()
+    assert empty == {"letters": [], "skipped_letters": 0, "blank_codes": 0}
+    pipe.ingest([make_valid("CLM-L1", diagnosis_code="I10", paid_amount=60.0),
+                 make_valid("CLM-L2", diagnosis_code="I25", paid_amount=40.0),
+                 _denied("CLM-L3", "MBR-1", "99213", "2026-03-01"),              # default diagnosis I10, denied
+                 make_valid("CLM-L4", diagnosis_code="E11")])
+    out = pipe.diagnosis_letter_summary(min_claims=2)
+    assert out["letters"] == [{"letter": "I", "claims": 3, "denial_rate": 0.3333, "avg_paid_non_denied": 50.0}]
+    assert out["skipped_letters"] == 1                                         # E has one claim, under the floor
