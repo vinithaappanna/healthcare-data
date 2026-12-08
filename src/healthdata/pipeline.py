@@ -770,6 +770,37 @@ class Pipeline:
                for name, p in plans.items()]
         return sorted(out, key=lambda r: (-r["member_cost_share"], r["plan"]))
 
+    def cost_share_spread(self, min_claims: int = 30) -> dict:
+        """Per plan type, the spread of the per-claim member cost share
+        ((allowed - paid) / allowed) on non-denied claims: 10th, 50th and 90th
+        percentile (nearest rank) and the mean. plan_cost_sharing gives one
+        dollar-weighted figure per plan; this shows how much individual claims
+        vary around it. Claims with a zero, blank or non-numeric allowed amount
+        or a non-numeric paid amount are skipped. Plans under min_claims are
+        left out. Illustrative synthetic metric, not real benefit design."""
+        import math
+        by: dict[str, list[float]] = {}
+        for r in self.load_store().values():
+            if r["status"] == "denied":
+                continue
+            try:
+                al, pd_ = float(r["allowed_amount"]), float(r["paid_amount"])
+            except (TypeError, ValueError):
+                continue
+            if not (math.isfinite(al) and math.isfinite(pd_)) or al <= 0:
+                continue
+            by.setdefault(r["plan_type"] or "Unknown", []).append((al - pd_) / al)
+        def pct(v, q):
+            return v[max(0, math.ceil(q * len(v)) - 1)]
+        rows = []
+        for k, v in sorted(by.items()):
+            if len(v) < min_claims:
+                continue
+            v.sort()
+            rows.append({"plan": k, "claims": len(v), "p10": round(pct(v, 0.1), 4), "p50": round(pct(v, 0.5), 4),
+                         "p90": round(pct(v, 0.9), 4), "mean": round(sum(v) / len(v), 4)})
+        return {"plans": rows}
+
     def denial_rate_outliers(self, z: float = 2.0, min_claims: int = 20) -> list[dict]:
         """Plan/month cells whose denial rate differs from the overall rate by
         at least `z` binomial standard errors. A statistical screen for where

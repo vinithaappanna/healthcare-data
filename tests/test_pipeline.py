@@ -1367,3 +1367,15 @@ def test_diagnosis_letter_summary_rates_floor_and_case(tmp_path):
     out = pipe.diagnosis_letter_summary(min_claims=2)
     assert out["letters"] == [{"letter": "I", "claims": 3, "denial_rate": 0.3333, "avg_paid_non_denied": 50.0}]
     assert out["skipped_letters"] == 1                                         # E has one claim, under the floor
+
+
+def test_cost_share_spread_percentiles_skips_and_floor(tmp_path):
+    pipe = Pipeline(tmp_path / "claims.csv")
+    assert pipe.cost_share_spread() == {"plans": []}
+    rows = [make_valid(f"CLM-C{i}", plan_type="PPO", billed_amount=100.0, allowed_amount=100.0, paid_amount=float(100 - 10 * i))
+            for i in range(10)]                                     # cost share 0.0, 0.1, ... 0.9
+    rows.append(_denied("CLM-CD", "MBR-1", "99213", "2026-03-01"))     # denied: excluded
+    rows.append(make_valid("CLM-CH", plan_type="HMO"))                  # HMO under the floor
+    pipe.ingest(rows)
+    out = pipe.cost_share_spread(min_claims=5)["plans"]
+    assert out == [{"plan": "PPO", "claims": 10, "p10": 0.0, "p50": 0.4, "p90": 0.8, "mean": 0.45}]
