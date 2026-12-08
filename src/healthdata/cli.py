@@ -39,6 +39,7 @@
   python scripts/query.py repeatvisits # members with the same procedure on distinct service dates (repeat services, not same-day duplicates)
   python scripts/query.py denialfollowup # denied claims where the same member was later paid for the same procedure (upper-bound recovery proxy)
   python scripts/query.py firstclaim    # denial rate on a member's first claim in the store vs later claims, with a z-test
+  python scripts/query.py codeconc        # procedure code concentration: top codes and the Herfindahl index
   python scripts/query.py costspread      # spread (p10, p50, p90, mean) of per-claim member cost share by plan
   python scripts/query.py dxletter        # claims, denial rate and average paid by first letter of the diagnosis code
   python scripts/query.py seqgaps         # claim numbers missing inside each batch's range
@@ -133,7 +134,7 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     ap_ = sub.add_parser("appealscenario"); ap_.add_argument("--rates", default="0.05,0.1,0.2,0.3"); ap_.add_argument("--exclude", action="append", default=[])
     sub.add_parser("stoploss").add_argument("--attachment", type=float, default=10000.0)
     sub.add_parser("originrates").add_argument("--exact", action="store_true")
-    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "batchdrift", "trendtest", "originmix", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pairs", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps", "utilization", "dxbreadth", "memberspan", "codemix", "repeatvisits", "denialfollowup", "firstclaim", "zerodiscount", "roundamount", "memberconflicts", "billedquartile", "seqgaps", "dxletter", "costspread"):
+    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "batchdrift", "trendtest", "originmix", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pairs", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps", "utilization", "dxbreadth", "memberspan", "codemix", "repeatvisits", "denialfollowup", "firstclaim", "zerodiscount", "roundamount", "memberconflicts", "billedquartile", "seqgaps", "dxletter", "costspread", "codeconc"):
         sub.add_parser(name)        # whole-store views: no key
     args = parser.parse_args(argv)
     pipe = Pipeline(store or Path(__file__).resolve().parents[2] / "data" / "claims.csv")
@@ -199,6 +200,11 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
                           "note": "first means first in this store, not first ever. A 'duplicate claim' denial needs an earlier claim, "
                                   "so those denials fall on later claims by construction; the second block leaves them out. "
                                   "Two-sided two-proportion z-test, descriptive screen on synthetic data, not a finding about members"}, indent=2))
+        return 0
+    if args.cmd == "codeconc":
+        print(json.dumps({**pipe.code_concentration(),
+                          "note": "concentration of claims and billed dollars across procedure codes; mostly reflects the "
+                                  "generator's short code list, a template for real feeds, not a finding. Synthetic data"}, indent=2))
         return 0
     if args.cmd == "costspread":
         print(json.dumps({**pipe.cost_share_spread(),

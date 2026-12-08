@@ -78,6 +78,7 @@ python scripts/query.py codemix            # diagnosis mix per top procedure cod
 python scripts/query.py repeatvisits       # members with the same procedure on distinct service dates (repeat services, not same-day duplicates)
 python scripts/query.py denialfollowup    # denied claims where the same member was later paid for the same procedure (upper-bound recovery proxy)
 python scripts/query.py firstclaim         # denial rate on a member's first claim in the store vs later claims, with a z-test
+python scripts/query.py codeconc           # procedure code concentration: top codes and the Herfindahl index
 python scripts/query.py costspread         # spread (p10, p50, p90, mean) of per-claim member cost share by plan
 python scripts/query.py dxletter           # claims, denial rate and average paid by first letter of the diagnosis code
 python scripts/query.py seqgaps            # claim numbers missing inside each batch's range

@@ -1379,3 +1379,16 @@ def test_cost_share_spread_percentiles_skips_and_floor(tmp_path):
     pipe.ingest(rows)
     out = pipe.cost_share_spread(min_claims=5)["plans"]
     assert out == [{"plan": "PPO", "claims": 10, "p10": 0.0, "p50": 0.4, "p90": 0.8, "mean": 0.45}]
+
+
+def test_code_concentration_shares_herfindahl_and_blank(tmp_path):
+    pipe = Pipeline(tmp_path / "claims.csv")
+    assert pipe.code_concentration() == {"claims": 0, "codes": 0, "blank_codes": 0, "herfindahl": 0.0, "top": []}
+    pipe.ingest([make_valid("CLM-H1", procedure_code="99213", billed_amount=100.0),
+                 make_valid("CLM-H2", procedure_code="99213", billed_amount=100.0),
+                 make_valid("CLM-H3", procedure_code="99213", billed_amount=100.0),
+                 make_valid("CLM-H4", procedure_code="93000", billed_amount=300.0)])
+    out = pipe.code_concentration()
+    assert out["claims"] == 4 and out["codes"] == 2 and out["herfindahl"] == 0.625      # 0.75^2 + 0.25^2
+    assert out["top"][0] == {"code": "99213", "claims": 3, "claim_share": 0.75, "billed_share": 0.5}
+    assert pipe.code_concentration(top=1)["top"][1:] == []

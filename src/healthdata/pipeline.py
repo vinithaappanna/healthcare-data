@@ -2119,6 +2119,37 @@ class Pipeline:
         rows.sort(key=lambda r: (-r["claims"], r["letter"]))
         return {"letters": rows, "skipped_letters": sum(a[0] < min_claims for a in agg.values()), "blank_codes": blank}
 
+    def code_concentration(self, top: int = 5) -> dict:
+        """How concentrated claims and billed dollars are across procedure
+        codes: distinct codes, the top codes by claim count with their share of
+        claims and of billed dollars, and the Herfindahl index of claim shares
+        (1/codes for an even spread, 1.0 for a single code). A very high index
+        in a real feed can mean a coding default or a narrow book of business;
+        here it mostly reflects the generator's short code list, so it is a
+        template, not a finding. Blank codes are counted separately and
+        blank or non-numeric billed amounts add nothing to dollar shares.
+        Synthetic data."""
+        counts: dict[str, int] = {}
+        dollars: dict[str, float] = {}
+        blank = 0
+        for r in self.load_store().values():
+            c = (r["procedure_code"] or "").strip()
+            if not c:
+                blank += 1
+                continue
+            counts[c] = counts.get(c, 0) + 1
+            try:
+                dollars[c] = dollars.get(c, 0.0) + float(r["billed_amount"])
+            except (TypeError, ValueError):
+                pass
+        n = sum(counts.values())
+        td = sum(dollars.values())
+        rows = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:top]
+        return {"claims": n, "codes": len(counts), "blank_codes": blank,
+                "herfindahl": round(sum((v / n) ** 2 for v in counts.values()), 4) if n else 0.0,
+                "top": [{"code": c, "claims": v, "claim_share": round(v / n, 4),
+                         "billed_share": round(dollars.get(c, 0.0) / td, 4) if td else 0.0} for c, v in rows]}
+
     def member_service_spans(self) -> dict:
         """Per member, days between first and last service date in the store:
         bucketed distribution (single day, 1-30, 31-90, 91-180, 181+), median
