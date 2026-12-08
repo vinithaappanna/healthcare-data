@@ -2026,6 +2026,36 @@ class Pipeline:
                                "denial_rate": round(d / c, 4) if c >= min_claims else None}
                               for i, (c, d) in enumerate(agg)]}
 
+    def claim_sequence_gaps(self, top: int = 5) -> dict:
+        """Per batch, how many claim numbers inside the batch's own range are
+        absent from the store. Claim IDs shaped CLM-<run>-<sequence> or
+        CLM-<run>-B<nn>-<sequence> are grouped by run (and batch number); the range runs from the lowest to the highest
+        sequence seen. A gap can mean a row was rejected at ingest or removed,
+        or a feed dropped records, so treat it as a completeness prompt, not
+        proof of loss. A batch's missing tail beyond its highest sequence is
+        invisible here. IDs that do not match the shape are counted
+        separately. Synthetic data."""
+        import re
+        rx = re.compile(r"^CLM-(\d+)(?:-(B\d+))?-(\d+)$")
+        seqs: dict[str, set] = {}
+        other = 0
+        for cid in self.load_store():
+            m = rx.match(cid)
+            if not m:
+                other += 1
+                continue
+            seqs.setdefault(m.group(1) + ("-" + m.group(2) if m.group(2) else ""), set()).add(int(m.group(3)))
+        rows = []
+        for b, v in seqs.items():
+            span = max(v) - min(v) + 1
+            rows.append({"batch": b, "claims": len(v), "range": span, "missing": span - len(v),
+                         "missing_share": round((span - len(v)) / span, 4)})
+        rows.sort(key=lambda r: (-r["missing"], r["batch"]))
+        tot_range = sum(r["range"] for r in rows)
+        tot_missing = sum(r["missing"] for r in rows)
+        return {"batches": len(rows), "unmatched_ids": other, "range_total": tot_range, "missing_total": tot_missing,
+                "missing_share": round(tot_missing / tot_range, 4) if tot_range else 0.0, "worst": rows[:top]}
+
     def member_service_spans(self) -> dict:
         """Per member, days between first and last service date in the store:
         bucketed distribution (single day, 1-30, 31-90, 91-180, 181+), median

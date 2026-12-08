@@ -1343,3 +1343,14 @@ def test_denial_by_billed_quartile_cuts_ties_and_floor(tmp_path):
     assert out["claims"] == 8 and len(out["cut_points"]) == 3
     assert [q["claims"] for q in out["quartiles"]] == [2, 2, 2, 2] and sum(q["denied"] for q in out["quartiles"]) == 1
     assert all(q["denial_rate"] is None for q in pipe.denial_by_billed_quartile(min_claims=3)["quartiles"])
+
+
+def test_claim_sequence_gaps_per_batch_and_unmatched_ids(tmp_path):
+    pipe = Pipeline(tmp_path / "claims.csv")
+    assert pipe.claim_sequence_gaps()["batches"] == 0
+    pipe.ingest([make_valid(i) for i in ("CLM-00001-000001", "CLM-00001-000002", "CLM-00001-000005",   # 3 missing in range of 5
+                                          "CLM-00002-B01-000010", "CLM-00002-B01-000011", "CLM-ODD-1")])
+    out = pipe.claim_sequence_gaps()
+    assert out["batches"] == 2 and out["unmatched_ids"] == 1
+    assert out["range_total"] == 7 and out["missing_total"] == 2 and out["missing_share"] == 0.2857
+    assert out["worst"][0] == {"batch": "00001", "claims": 3, "range": 5, "missing": 2, "missing_share": 0.4}
