@@ -830,3 +830,25 @@ def test_claim_paid_concentration_shares_skips_and_floor(tmp_path, capsys):
     assert Pipeline(tmp_path / "none.csv").claim_paid_concentration() == {"claims": 0}
     assert cli.main(["claimconc"], store=path) == 0
     assert "share_of_paid" in capsys.readouterr().out
+
+
+def test_member_arrivals_by_month_new_vs_returning_and_skips(tmp_path, capsys):
+    path = tmp_path / "c.csv"
+    pipe = Pipeline(path)
+    pipe.ingest([
+        make_valid("CLM-1", member_id="MBR-0001", service_date="2026-09-05"),
+        make_valid("CLM-2", member_id="MBR-0002", service_date="2026-09-20"),
+        make_valid("CLM-3", member_id="MBR-0001", service_date="2026-10-02"),     # returning
+        make_valid("CLM-4", member_id="MBR-0003", service_date="2026-10-03"),     # new
+        make_valid("CLM-5", member_id="MBR-0003", service_date="2026-10-04"),     # same member, same month: counted once
+        make_valid("CLM-6", member_id="MBR-0003", service_date="2026-11-01"),     # returning
+        make_valid("CLM-7", member_id="MBR-0004", service_date="2026-11-09"),     # new
+    ])
+    out = pipe.member_arrivals_by_month()
+    assert out["skipped_rows"] == 0
+    got = [(r["month"], r["active_members"], r["new_members"], r["returning_members"], r["first_month"]) for r in out["months"]]
+    assert got == [("2026-09", 2, 2, 0, True), ("2026-10", 2, 1, 1, False), ("2026-11", 2, 1, 1, False)]
+    assert out["months"][1]["new_share"] == 0.5
+    assert Pipeline(tmp_path / "none.csv").member_arrivals_by_month() == {"months": [], "skipped_rows": 0}
+    assert cli.main(["arrivals"], store=path) == 0
+    assert "not newly enrolled" in capsys.readouterr().out

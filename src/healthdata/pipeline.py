@@ -710,6 +710,42 @@ class Pipeline:
                  "share_of_paid": round(sum(vals[:max(1, int(n * f))]) / grand, 4)} for f in fractions]
         return {"claims": n, "paid_total": round(grand, 2), "tops": tops, "largest_claim_share": round(vals[0] / grand, 4)}
 
+    def member_arrivals_by_month(self) -> dict:
+        """Per service month: active members (at least one claim that month),
+        how many of them have their first claim in the store that month (new)
+        and how many appeared in an earlier month (returning). The first month
+        in the store is all new by construction, so it is listed but flagged
+        `first_month`. Rows with an unparseable service date or blank member
+        are skipped (counted in skipped_rows). 'New' means first seen in this
+        store, not newly enrolled: the store is a sample with a fixed window,
+        so it is a coverage view and not a measure of enrollment or churn.
+        Synthetic data."""
+        import datetime as _dt
+        first: dict[str, str] = {}
+        active: dict[str, set] = {}
+        skipped = 0
+        for r in self.load_store().values():
+            m = (r["member_id"] or "").strip()
+            try:
+                month = _dt.date.fromisoformat(r["service_date"]).strftime("%Y-%m")
+            except (ValueError, TypeError):
+                skipped += 1
+                continue
+            if not m:
+                skipped += 1
+                continue
+            active.setdefault(month, set()).add(m)
+            if m not in first or month < first[m]:
+                first[m] = month
+        months = sorted(active)
+        rows = []
+        for i, month in enumerate(months):
+            new = sum(first[m] == month for m in active[month])
+            n = len(active[month])
+            rows.append({"month": month, "active_members": n, "new_members": new, "returning_members": n - new,
+                         "new_share": round(new / n, 4), "first_month": i == 0})
+        return {"months": rows, "skipped_rows": skipped}
+
     def denials_by_weekday(self, min_claims: int = 30) -> list[dict]:
         """Claims, denials and denial rate by service-date weekday (Monday
         first). Weekdays under `min_claims` are listed but flagged `low_volume`.

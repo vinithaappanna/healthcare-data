@@ -43,6 +43,7 @@
   python scripts/query.py costspread      # spread (p10, p50, p90, mean) of per-claim member cost share by plan
   python scripts/query.py dxletter        # claims, denial rate and average paid by first letter of the diagnosis code
   python scripts/query.py claimconc       # share of paid dollars held by the top 1%, 5% and 10% of paid claims
+  python scripts/query.py arrivals        # per service month: active, new (first seen in the store) and returning members
   python scripts/query.py seqgaps         # claim numbers missing inside each batch's range
   python scripts/query.py billedquartile  # denial rate by billed-amount quartile
   python scripts/query.py memberconflicts # members with more than one plan type or age band
@@ -135,7 +136,7 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     ap_ = sub.add_parser("appealscenario"); ap_.add_argument("--rates", default="0.05,0.1,0.2,0.3"); ap_.add_argument("--exclude", action="append", default=[])
     sub.add_parser("stoploss").add_argument("--attachment", type=float, default=10000.0)
     sub.add_parser("originrates").add_argument("--exact", action="store_true")
-    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "batchdrift", "trendtest", "originmix", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pairs", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps", "utilization", "dxbreadth", "memberspan", "codemix", "repeatvisits", "denialfollowup", "firstclaim", "zerodiscount", "roundamount", "memberconflicts", "billedquartile", "seqgaps", "dxletter", "costspread", "codeconc", "claimconc"):
+    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "batchdrift", "trendtest", "originmix", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pairs", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps", "utilization", "dxbreadth", "memberspan", "codemix", "repeatvisits", "denialfollowup", "firstclaim", "zerodiscount", "roundamount", "memberconflicts", "billedquartile", "seqgaps", "dxletter", "costspread", "codeconc", "claimconc", "arrivals"):
         sub.add_parser(name)        # whole-store views: no key
     args = parser.parse_args(argv)
     pipe = Pipeline(store or Path(__file__).resolve().parents[2] / "data" / "claims.csv")
@@ -335,6 +336,11 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
         print(json.dumps({**pipe.claim_paid_concentration(),
                           "note": "synthetic data; paid dollars across paid claims in this dataset (denied and zero-paid claims "
                                   "excluded), not a statement about any real population"}, indent=2))
+        return 0
+    if args.cmd == "arrivals":
+        print(json.dumps({**pipe.member_arrivals_by_month(),
+                          "note": "new means first seen in this store, not newly enrolled; the store is a sample with a fixed window and "
+                                  "the first month is all new by construction. A coverage view, not enrollment or churn. In this store the months before 2026-08 hold few members and almost no returning ones, and the later months hold far more; that pattern comes from how the synthetic batches were built (member pools and redistributed service dates), not from member behavior. Synthetic data"}, indent=2))
         return 0
     if args.cmd == "memberconc":
         print(json.dumps({**pipe.member_paid_concentration(),

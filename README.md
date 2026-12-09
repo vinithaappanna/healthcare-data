@@ -47,6 +47,7 @@ python scripts/query.py batches           # claims per ingest batch
 python scripts/query.py waterfall         # billed dollars split: denied, network discount, member share, plan paid
 python scripts/query.py costshare         # member cost share by plan and by age band (non-denied claims)
 python scripts/query.py claimconc       # share of paid dollars held by the top 1%, 5% and 10% of paid claims (claim level, where memberconc is member level)
+python scripts/query.py arrivals        # per service month: active, new (first seen in the store) and returning members; not enrollment or churn
 python scripts/query.py memberconc       # share of paid dollars held by the top 10% of members, plus Gini
 python scripts/query.py stoploss [--attachment 10000]   # illustrative excess-of-loss view: paid dollars above a per-member attachment point (synthetic, not annual, not a quote)
 python scripts/query.py appealscenario [--rates 0.05,0.1] [--exclude "Duplicate claim"]   # hypothetical review-queue sizing: billed dollars touched at assumed overturn rates (not a prediction)
