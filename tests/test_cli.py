@@ -852,3 +852,28 @@ def test_member_arrivals_by_month_new_vs_returning_and_skips(tmp_path, capsys):
     assert Pipeline(tmp_path / "none.csv").member_arrivals_by_month() == {"months": [], "skipped_rows": 0}
     assert cli.main(["arrivals"], store=path) == 0
     assert "not newly enrolled" in capsys.readouterr().out
+
+
+def test_same_day_claims_counts_rates_duplicate_exclusion_and_skips(tmp_path, capsys):
+    path = tmp_path / "c.csv"
+    pipe = Pipeline(path)
+    dup = dict(billed_amount=100, allowed_amount=0, paid_amount=0, status="denied")
+    pipe.ingest([
+        make_valid("CLM-1", member_id="MBR-0001", service_date="2026-11-01"),                       # single day
+        make_valid("CLM-2", member_id="MBR-0002", service_date="2026-11-01", **dup, denial_reason="not covered"),  # single, denied
+        make_valid("CLM-3", member_id="MBR-0003", service_date="2026-11-01"),                       # multi day pair
+        make_valid("CLM-4", member_id="MBR-0003", service_date="2026-11-01", procedure_code="99214", **dup,
+                   denial_reason="duplicate claim"),
+        make_valid("CLM-5", member_id="MBR-0001", service_date="2026-11-02"),                       # same member, other day: single
+    ])
+    out = pipe.same_day_claims()
+    assert (out["member_days"], out["multi_claim_days"], out["claims"], out["claims_on_multi_claim_days"]) == (4, 1, 5, 2)
+    assert out["multi_claim_share_of_claims"] == 0.4 and out["max_claims_one_day"] == 2 and out["skipped_rows"] == 0
+    a = out["all_denials"]
+    assert (a["single_denied"], a["multi_denied"], a["single_rate"], a["multi_rate"]) == (1, 1, 0.3333, 0.5)
+    e = out["excluding_duplicate_claim_denials"]
+    assert (e["single_denied"], e["multi_denied"], e["multi_rate"]) == (1, 0, 0.0)
+    assert 0 < a["p_value"] <= 1
+    assert Pipeline(tmp_path / "none.csv").same_day_claims()["member_days"] == 0
+    assert cli.main(["sameday"], store=path) == 0
+    assert "multi_claim_days" in capsys.readouterr().out

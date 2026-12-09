@@ -2002,6 +2002,62 @@ class Pipeline:
         excl, _, _ = compare(True)
         return {"first_claims": fn, "later_claims": ln, "all_denials": all_, "excluding_duplicate_claim_denials": excl}
 
+    def same_day_claims(self) -> dict:
+        """Member-days (one member, one service date) with two or more claims
+        against member-days with one: counts, the share of claims that sit on
+        multi-claim days, and the denial rate on each side with a two-sided
+        two-proportion z-test p-value. A second block leaves out denials with
+        the reason "duplicate claim", since a duplicate denial needs a second
+        claim on the member, so multi-claim days carry those by construction.
+        Rows with an unparseable service date or blank member are skipped
+        (skipped_rows). Same-day claims can be legitimate (several services in
+        one visit), so a gap is a prompt to look, not a finding. Synthetic
+        data."""
+        import datetime as _dt
+        import math
+        days: dict[tuple, list] = {}
+        skipped = 0
+        for r in self.load_store().values():
+            m = (r["member_id"] or "").strip()
+            try:
+                d = _dt.date.fromisoformat(r["service_date"])
+            except (ValueError, TypeError):
+                skipped += 1
+                continue
+            if not m:
+                skipped += 1
+                continue
+            days.setdefault((m, d), []).append((r["status"] == "denied", r["denial_reason"] == "duplicate claim"))
+
+        def compare(skip_dups: bool) -> dict:
+            sn = sd = mn = md = 0
+            for rows in days.values():
+                flags = [bool(x[0] and not (skip_dups and x[1])) for x in rows]
+                if len(rows) == 1:
+                    sn += 1
+                    sd += flags[0]
+                else:
+                    mn += len(rows)
+                    md += sum(flags)
+            out = {"single_denied": sd, "multi_denied": md,
+                   "single_rate": round(sd / sn, 4) if sn else 0.0,
+                   "multi_rate": round(md / mn, 4) if mn else 0.0, "p_value": None}
+            if sn and mn and 0 < sd + md < sn + mn:
+                pool = (sd + md) / (sn + mn)
+                z = (sd / sn - md / mn) / math.sqrt(pool * (1 - pool) * (1 / sn + 1 / mn))
+                out["p_value"] = round(math.erfc(abs(z) / math.sqrt(2)), 4)
+            return out
+
+        multi_days = [v for v in days.values() if len(v) > 1]
+        total = sum(len(v) for v in days.values())
+        multi_claims = sum(len(v) for v in multi_days)
+        return {"member_days": len(days), "multi_claim_days": len(multi_days),
+                "claims": total, "claims_on_multi_claim_days": multi_claims,
+                "multi_claim_share_of_claims": round(multi_claims / total, 4) if total else 0.0,
+                "max_claims_one_day": max((len(v) for v in days.values()), default=0),
+                "all_denials": compare(False), "excluding_duplicate_claim_denials": compare(True),
+                "skipped_rows": skipped}
+
     def zero_discount_claims(self, min_claims: int = 30) -> dict:
         """Share of non-denied claims where the allowed amount equals the billed
         amount (no contractual discount) and where paid equals allowed (no
