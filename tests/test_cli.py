@@ -924,3 +924,25 @@ def test_denial_reason_mix_by_age_band_hand_computed_table_and_guards(tmp_path, 
     assert pipe.denial_reason_mix_independence()["plans"] == 1                    # plan test unchanged by the refactor
     assert cli.main(["reasonage"], store=path) == 0
     assert "age band x reason" in capsys.readouterr().out
+
+
+def test_every_whole_store_command_is_deterministic_on_a_generated_store(tmp_path, capsys):
+    """Two runs of the same command over the same store must print byte-identical output.
+    The sweep above proves nothing crashes; this catches output that depends on set or dict
+    ordering, wall-clock time or randomness, which would make reports and CI diffs flaky."""
+    from healthdata.claims import ClaimGenerator
+    path = tmp_path / "gen.csv"
+    pipe = Pipeline(path)
+    pipe.ingest(ClaimGenerator(seed=2026, batch=1).claims(400) + ClaimGenerator(seed=2027, batch=2).claims(400))
+    cmds = _whole_store_commands()
+    assert len(cmds) >= 40
+    unstable = []
+    for c in cmds:
+        outs = []
+        for _ in range(2):
+            rc = cli.main([c], store=path)
+            outs.append((rc, capsys.readouterr().out))
+        assert outs[0][1].strip(), f"{c} printed nothing on a generated store"
+        if outs[0] != outs[1]:
+            unstable.append(c)
+    assert not unstable, f"output changed between two runs: {unstable}"
