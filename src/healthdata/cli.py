@@ -46,6 +46,7 @@
   python scripts/query.py arrivals        # per service month: active, new (first seen in the store) and returning members
   python scripts/query.py sameday         # member-days with 2+ claims: share of claims and denial rate vs single-claim days, with a z-test
   python scripts/query.py ageintervals    # denial rate per age band with a 95% Wilson interval and a flag vs the overall rate
+  python scripts/query.py reasonage       # does the denial-reason mix differ by age band? chi-square + Cramer V
   python scripts/query.py seqgaps         # claim numbers missing inside each batch's range
   python scripts/query.py billedquartile  # denial rate by billed-amount quartile
   python scripts/query.py memberconflicts # members with more than one plan type or age band
@@ -138,7 +139,7 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     ap_ = sub.add_parser("appealscenario"); ap_.add_argument("--rates", default="0.05,0.1,0.2,0.3"); ap_.add_argument("--exclude", action="append", default=[])
     sub.add_parser("stoploss").add_argument("--attachment", type=float, default=10000.0)
     sub.add_parser("originrates").add_argument("--exact", action="store_true")
-    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "batchdrift", "trendtest", "originmix", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pairs", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps", "utilization", "dxbreadth", "memberspan", "codemix", "repeatvisits", "denialfollowup", "firstclaim", "zerodiscount", "roundamount", "memberconflicts", "billedquartile", "seqgaps", "dxletter", "costspread", "codeconc", "claimconc", "arrivals", "sameday", "ageintervals"):
+    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "batchdrift", "trendtest", "originmix", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pairs", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps", "utilization", "dxbreadth", "memberspan", "codemix", "repeatvisits", "denialfollowup", "firstclaim", "zerodiscount", "roundamount", "memberconflicts", "billedquartile", "seqgaps", "dxletter", "costspread", "codeconc", "claimconc", "arrivals", "sameday", "ageintervals", "reasonage"):
         sub.add_parser(name)        # whole-store views: no key
     args = parser.parse_args(argv)
     pipe = Pipeline(store or Path(__file__).resolve().parents[2] / "data" / "claims.csv")
@@ -264,6 +265,12 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
                           "note": "synthetic data; denial reasons are drawn independently of plan by design; the p-value "
                                   "describes this store, which holds regenerated batches. A small one would point to a data or "
                                   "generator problem, and a large one is not evidence of fairness. Check small_cells before trusting the p-value"}, indent=2))
+        return 0
+    if args.cmd == "reasonage":
+        print(json.dumps({**pipe.denial_reason_mix_by_age_band(),
+                          "note": "synthetic data; chi-square over denied claims only (age band x reason). A small p-value says the mix differs "
+                                  "in this store and not why; a large one is not evidence the mix is the same. Claims are treated as independent "
+                                  "though members hold many. Check small_cells before trusting the p-value. Age band is a synthetic label"}, indent=2))
         return 0
     if args.cmd == "batchdrift":
         print(json.dumps({**pipe.batch_denial_homogeneity(),

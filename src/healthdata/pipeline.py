@@ -1270,15 +1270,30 @@ class Pipeline:
         "reasons": m} with no statistic when fewer than two plans or two reasons
         have denials. The generator draws reasons independently of plan, so a
         small p-value would point to a data or generator problem."""
+        return self._reason_mix_test("plan_type", "plans")
+
+    def denial_reason_mix_by_age_band(self) -> dict:
+        """The same chi-square test as denial_reason_mix_independence with age
+        band in place of plan: among denied claims only, does the mix of denial
+        reasons differ by age band (age band x reason table)? Returns the
+        statistic, degrees of freedom, p-value, Cramer's V and the smallest
+        expected cell count, with `small_cells` True under 5. Returns
+        {"age_bands": n, "reasons": m} only when fewer than two age bands or
+        two reasons have denials. A small p-value says the mix differs in this
+        store; it does not say why, and a large one is not evidence the mix is
+        the same. Age band is a synthetic label."""
+        return self._reason_mix_test("age_band", "age_bands")
+
+    def _reason_mix_test(self, field: str, label: str) -> dict:
         cells: dict[tuple[str, str], int] = {}
         for r in self.load_store().values():
             if r["status"] == "denied":
-                key = (r["plan_type"] or "Unknown", r["denial_reason"] or "Unknown")
+                key = (r[field] or "Unknown", r["denial_reason"] or "Unknown")
                 cells[key] = cells.get(key, 0) + 1
         plans = sorted({k[0] for k in cells})
         reasons = sorted({k[1] for k in cells})
         if len(plans) < 2 or len(reasons) < 2:
-            return {"plans": len(plans), "reasons": len(reasons)}
+            return {label: len(plans), "reasons": len(reasons)}
         total = sum(cells.values())
         prow = {p: sum(v for (pp, _), v in cells.items() if pp == p) for p in plans}
         rcol = {q: sum(v for (_, qq), v in cells.items() if qq == q) for q in reasons}
@@ -1290,7 +1305,7 @@ class Pipeline:
                 stat += (cells.get((p, q), 0) - exp) ** 2 / exp
         df = (len(plans) - 1) * (len(reasons) - 1)
         v = math.sqrt(stat / (total * (min(len(plans), len(reasons)) - 1)))
-        return {"plans": len(plans), "reasons": len(reasons), "denied_claims": total, "chi2": round(stat, 3),
+        return {label: len(plans), "reasons": len(reasons), "denied_claims": total, "chi2": round(stat, 3),
                 "df": df, "p_value": round(self.chi2_sf(stat, df), 4), "cramers_v": round(v, 4),
                 "min_expected": round(min_exp, 2), "small_cells": min_exp < 5}
 

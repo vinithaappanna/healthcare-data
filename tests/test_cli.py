@@ -898,3 +898,29 @@ def test_age_band_denial_intervals_wilson_order_flag_and_empty(tmp_path, capsys)
     assert thin["differs_from_overall"] is True            # upper bound 0.43 sits below the 0.51 overall rate (100 of 195)
     assert cli.main(["ageintervals"], store=path) == 0
     assert "Wilson" in capsys.readouterr().out
+
+
+def test_denial_reason_mix_by_age_band_hand_computed_table_and_guards(tmp_path, capsys):
+    path = tmp_path / "c.csv"
+    pipe = Pipeline(path)
+    assert pipe.denial_reason_mix_by_age_band() == {"age_bands": 0, "reasons": 0}
+    claims = []
+    for band, reason, n in (("0-17", "not medically necessary", 20), ("0-17", "missing prior authorization", 10),
+                            ("75+", "not medically necessary", 10), ("75+", "missing prior authorization", 20)):
+        for i in range(n):
+            claims.append(make_valid(f"CLM-{band}-{reason[:3]}-{i}", age_band=band, billed_amount=100, allowed_amount=0,
+                                     paid_amount=0, status="denied", denial_reason=reason))
+    claims.append(make_valid("CLM-PAID", age_band="30-44"))                      # paid claims are not in the table
+    pipe.ingest(claims)
+    out = pipe.denial_reason_mix_by_age_band()
+    # [[20, 10], [10, 20]]: expected 15 per cell, chi2 = 4 * 25 / 15 = 6.667, df 1, V = sqrt(6.667 / 60) = 1/3
+    assert out["age_bands"] == 2 and out["reasons"] == 2 and out["denied_claims"] == 60
+    assert out["chi2"] == 6.667 and out["df"] == 1 and out["cramers_v"] == 0.3333
+    assert out["min_expected"] == 15.0 and out["small_cells"] is False and 0.009 < out["p_value"] < 0.011
+    one = Pipeline(tmp_path / "one.csv")
+    one.ingest([make_valid("CLM-1", age_band="0-17", billed_amount=100, allowed_amount=0, paid_amount=0, status="denied",
+                           denial_reason="not covered")])
+    assert one.denial_reason_mix_by_age_band() == {"age_bands": 1, "reasons": 1}
+    assert pipe.denial_reason_mix_independence()["plans"] == 1                    # plan test unchanged by the refactor
+    assert cli.main(["reasonage"], store=path) == 0
+    assert "age band x reason" in capsys.readouterr().out
