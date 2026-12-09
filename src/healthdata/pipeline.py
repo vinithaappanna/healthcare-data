@@ -614,6 +614,37 @@ class Pipeline:
                         "differs_from_overall": not (lo <= overall <= hi)})
         return sorted(out, key=lambda r: (-r["claims"], r["plan"]))
 
+    def age_band_denial_intervals(self, z: float = 1.96) -> list[dict]:
+        """Denial rate per age band (AGE_BANDS order, unknown bands last) with
+        a Wilson score interval (95% by default), so a thin band is not
+        over-read. `differs_from_overall` is True when the band's interval
+        excludes the all-claims rate. Claims are counted as independent, but
+        one member can hold many claims, so the intervals are narrower than
+        they should be and a flag is a prompt to look, not a finding. Age band
+        is a synthetic label. Rows with a blank age band are listed as
+        Unknown."""
+        import math
+        from .claims import AGE_BANDS
+
+        agg: dict[str, list] = {}
+        for r in self.load_store().values():
+            c = agg.setdefault(r["age_band"] or "Unknown", [0, 0])
+            c[0] += 1
+            c[1] += r["status"] == "denied"
+        total_n = sum(n for n, _ in agg.values())
+        overall = sum(d for _, d in agg.values()) / total_n if total_n else 0.0
+        order = {b: i for i, b in enumerate(AGE_BANDS)}
+        out = []
+        for band, (n, d) in sorted(agg.items(), key=lambda kv: (order.get(kv[0], 99), kv[0])):
+            p = d / n
+            denom = 1 + z * z / n
+            centre = (p + z * z / (2 * n)) / denom
+            half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denom
+            lo, hi = max(0.0, centre - half), min(1.0, centre + half)
+            out.append({"age_band": band, "claims": n, "denied": d, "denial_rate": round(p, 4),
+                        "low": round(lo, 4), "high": round(hi, 4), "differs_from_overall": not (lo <= overall <= hi)})
+        return out
+
     def dollar_waterfall(self) -> dict:
         """Where every billed dollar goes. Denied claims count whole under
         denied_billed (their nominal allowed amount is ignored). On non-denied

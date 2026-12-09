@@ -877,3 +877,24 @@ def test_same_day_claims_counts_rates_duplicate_exclusion_and_skips(tmp_path, ca
     assert Pipeline(tmp_path / "none.csv").same_day_claims()["member_days"] == 0
     assert cli.main(["sameday"], store=path) == 0
     assert "multi_claim_days" in capsys.readouterr().out
+
+
+def test_age_band_denial_intervals_wilson_order_flag_and_empty(tmp_path, capsys):
+    path = tmp_path / "c.csv"
+    pipe = Pipeline(path)
+    assert pipe.age_band_denial_intervals() == []
+    den = dict(billed_amount=100, allowed_amount=0, paid_amount=0, status="denied", denial_reason="not covered")
+    claims = [make_valid(f"CLM-A{i}", age_band="0-17", **den) for i in range(100)]            # 100% denied
+    claims += [make_valid(f"CLM-B{i}", age_band="75+") for i in range(90)]                    # none denied
+    claims += [make_valid(f"CLM-C{i}", age_band="30-44") for i in range(5)]                   # thin band, none denied
+    pipe.ingest(claims)
+    out = pipe.age_band_denial_intervals()
+    assert [r["age_band"] for r in out] == ["0-17", "30-44", "75+"]                            # AGE_BANDS order
+    young = out[0]
+    assert young["denial_rate"] == 1.0 and young["high"] == 1.0 and 0.96 < young["low"] < 0.97   # Wilson, 100 of 100
+    assert young["differs_from_overall"] is True and out[2]["differs_from_overall"] is True
+    thin = out[1]
+    assert thin["claims"] == 5 and thin["denial_rate"] == 0.0 and thin["low"] == 0.0 and 0.43 < thin["high"] < 0.44
+    assert thin["differs_from_overall"] is True            # upper bound 0.43 sits below the 0.51 overall rate (100 of 195)
+    assert cli.main(["ageintervals"], store=path) == 0
+    assert "Wilson" in capsys.readouterr().out
