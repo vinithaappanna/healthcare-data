@@ -995,3 +995,22 @@ def test_reasonproc_known_table_degenerate_and_cli(tmp_path, capsys):
     assert cli.main(["reasonproc"], store=path) == 0
     o = json.loads(capsys.readouterr().out)
     assert "not evidence the mix is the same" in o["note"]
+
+
+def test_costproc_dollar_weighted_values_min_claims_and_denied_excluded(tmp_path, capsys):
+    path = tmp_path / "c.csv"
+    pipe = Pipeline(path)
+    assert pipe.procedure_cost_sharing()["procedures"] == []
+    claims = [make_valid(f"CLM-A{i}", procedure_code="99213", billed_amount=200, allowed_amount=100, paid_amount=80) for i in range(30)]
+    claims += [make_valid(f"CLM-B{i}", procedure_code="93000", billed_amount=100, allowed_amount=100, paid_amount=100) for i in range(30)]
+    claims += [make_valid(f"CLM-C{i}", procedure_code="80053", billed_amount=50, allowed_amount=40, paid_amount=40) for i in range(2)]   # thin
+    claims += [make_valid(f"CLM-D{i}", procedure_code="99213", billed_amount=900, allowed_amount=0, paid_amount=0,
+                          status="denied", denial_reason="not covered") for i in range(10)]                                          # excluded
+    pipe.ingest(claims)
+    out = pipe.procedure_cost_sharing()
+    assert out["codes_listed"] == 2 and out["codes_below_min"] == 1
+    a, b = out["procedures"]
+    assert (a["procedure_code"], a["claims"], a["network_discount"], a["member_cost_share"], a["avg_allowed"]) == ("99213", 30, 0.5, 0.2, 100.0)
+    assert (b["procedure_code"], b["member_cost_share"], b["network_discount"]) == ("93000", 0.0, 0.0)
+    assert cli.main(["costproc"], store=path) == 0
+    assert "Benefit design is not modeled" in capsys.readouterr().out

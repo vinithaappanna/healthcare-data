@@ -900,6 +900,35 @@ class Pipeline:
                for name, p in plans.items()]
         return sorted(out, key=lambda r: (-r["member_cost_share"], r["plan"]))
 
+    def procedure_cost_sharing(self, min_claims: int = 30) -> dict:
+        """Per procedure code, on non-denied claims: network discount (billed
+        to allowed), member cost share (allowed minus paid, as a share of
+        allowed) and average allowed amount per claim, all dollar-weighted.
+        Codes under min_claims claims are counted, not listed. Highest member
+        cost share first, then code. Illustrative synthetic metrics, not real
+        benefit design; a code with a high cost share here says how this
+        generator prices it."""
+        agg: dict[str, dict] = {}
+        for row in self.load_store().values():
+            if row["status"] == "denied":
+                continue
+            a = agg.setdefault(row["procedure_code"] or "Unknown", {"n": 0, "b": 0.0, "al": 0.0, "pd": 0.0})
+            a["n"] += 1
+            a["b"] += float(row["billed_amount"] or 0)
+            a["al"] += float(row["allowed_amount"] or 0)
+            a["pd"] += float(row["paid_amount"] or 0)
+        rows, thin = [], 0
+        for code, a in agg.items():
+            if a["n"] < min_claims:
+                thin += 1
+                continue
+            rows.append({"procedure_code": code, "claims": a["n"],
+                         "network_discount": round(1 - a["al"] / a["b"], 4) if a["b"] else 0.0,
+                         "member_cost_share": round((a["al"] - a["pd"]) / a["al"], 4) if a["al"] else 0.0,
+                         "avg_allowed": round(a["al"] / a["n"], 2)})
+        rows.sort(key=lambda r: (-r["member_cost_share"], r["procedure_code"]))
+        return {"min_claims": min_claims, "codes_listed": len(rows), "codes_below_min": thin, "procedures": rows}
+
     def cost_share_spread(self, min_claims: int = 30) -> dict:
         """Per plan type, the spread of the per-claim member cost share
         ((allowed - paid) / allowed) on non-denied claims: 10th, 50th and 90th
