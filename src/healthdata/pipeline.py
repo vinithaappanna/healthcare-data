@@ -617,6 +617,40 @@ class Pipeline:
                         "differs_from_overall": not (lo <= overall <= hi)})
         return sorted(out, key=lambda r: (-r["claims"], r["plan"]))
 
+    def procedure_denial_intervals(self, z: float = 1.96, min_claims: int = 30) -> dict:
+        """Denial rate per procedure code with a 95% Wilson interval. Codes with
+        fewer than min_claims claims are counted but not listed, so thin codes
+        are not over-read. A code is flagged only when its interval excludes
+        the overall rate. With many codes some flags are expected by chance
+        alone (about 1 in 20), and claims are treated as independent although
+        members hold many, so intervals are narrower than they should be."""
+        import math
+
+        agg: dict[str, list] = {}
+        for r in self.load_store().values():
+            c = agg.setdefault(r["procedure_code"] or "Unknown", [0, 0])
+            c[0] += 1
+            c[1] += r["status"] == "denied"
+        total_n = sum(n for n, _ in agg.values())
+        overall = sum(d for _, d in agg.values()) / total_n if total_n else 0.0
+        rows, thin = [], 0
+        for code, (n, d) in agg.items():
+            if n < min_claims:
+                thin += 1
+                continue
+            p = d / n
+            denom = 1 + z * z / n
+            centre = (p + z * z / (2 * n)) / denom
+            half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denom
+            lo, hi = max(0.0, centre - half), min(1.0, centre + half)
+            rows.append({"procedure_code": code, "claims": n, "denial_rate": round(p, 4),
+                         "low": round(lo, 4), "high": round(hi, 4),
+                         "differs_from_overall": not (lo <= overall <= hi)})
+        rows.sort(key=lambda r: (-r["claims"], r["procedure_code"]))
+        return {"overall_denial_rate": round(overall, 4), "min_claims": min_claims,
+                "codes_listed": len(rows), "codes_below_min": thin,
+                "flagged": sum(r["differs_from_overall"] for r in rows), "procedures": rows}
+
     def age_band_denial_intervals(self, z: float = 1.96) -> list[dict]:
         """Denial rate per age band (AGE_BANDS order, unknown bands last) with
         a Wilson score interval (95% by default), so a thin band is not

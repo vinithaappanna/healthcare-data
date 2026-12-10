@@ -48,6 +48,7 @@
   python scripts/query.py ageintervals    # denial rate per age band with a 95% Wilson interval and a flag vs the overall rate
   python scripts/query.py reasonage       # does the denial-reason mix differ by age band? chi-square + Cramer V
   python scripts/query.py planintervals   # denial rate per plan with a 95% Wilson interval and a flag vs the overall rate
+  python scripts/query.py procintervals   # denial rate per procedure code (30+ claims) with a 95% Wilson interval and a flag vs the overall rate
   python scripts/query.py seqgaps         # claim numbers missing inside each batch's range
   python scripts/query.py billedquartile  # denial rate by billed-amount quartile
   python scripts/query.py memberconflicts # members with more than one plan type or age band
@@ -140,7 +141,7 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     ap_ = sub.add_parser("appealscenario"); ap_.add_argument("--rates", default="0.05,0.1,0.2,0.3"); ap_.add_argument("--exclude", action="append", default=[])
     sub.add_parser("stoploss").add_argument("--attachment", type=float, default=10000.0)
     sub.add_parser("originrates").add_argument("--exact", action="store_true")
-    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "batchdrift", "trendtest", "originmix", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pairs", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps", "utilization", "dxbreadth", "memberspan", "codemix", "repeatvisits", "denialfollowup", "firstclaim", "zerodiscount", "roundamount", "memberconflicts", "billedquartile", "seqgaps", "dxletter", "costspread", "codeconc", "claimconc", "arrivals", "sameday", "ageintervals", "reasonage", "planintervals"):
+    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "batchdrift", "trendtest", "originmix", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pairs", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps", "utilization", "dxbreadth", "memberspan", "codemix", "repeatvisits", "denialfollowup", "firstclaim", "zerodiscount", "roundamount", "memberconflicts", "billedquartile", "seqgaps", "dxletter", "costspread", "codeconc", "claimconc", "arrivals", "sameday", "ageintervals", "reasonage", "planintervals", "procintervals"):
         sub.add_parser(name)        # whole-store views: no key
     args = parser.parse_args(argv)
     pipe = Pipeline(store or Path(__file__).resolve().parents[2] / "data" / "claims.csv")
@@ -369,6 +370,12 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
                           "note": "95% Wilson intervals treat claims as independent, but members hold many claims, so they are narrower than "
                                   "they should be; a flag is a prompt to look, not a finding, and about 1 plan in 20 can flag by chance. "
                                   "Overlap with the overall rate describes this store and is not evidence of fairness. Plan labels are synthetic"}, indent=2))
+        return 0
+    if args.cmd == "procintervals":
+        print(json.dumps({**pipe.procedure_denial_intervals(),
+                          "note": "95% Wilson intervals treat claims as independent, but members hold many claims, so they are narrower than "
+                                  "they should be. With many codes, some flags can appear by chance, so a flag is a prompt to look, not a finding. "
+                                  "Codes under the minimum are counted, not listed. Synthetic codes and rates"}, indent=2))
         return 0
     if args.cmd == "memberconc":
         print(json.dumps({**pipe.member_paid_concentration(),

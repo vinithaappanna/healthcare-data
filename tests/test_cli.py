@@ -959,3 +959,22 @@ def test_planintervals_command_wording_and_no_expected_result_claim(tmp_path, ca
     # wording: overlap must never be called expected or the expected result
     for text in (inspect.getsource(report), inspect.getsource(pipeline.Pipeline.plan_denial_intervals)):
         assert "overlap with the overall rate is expected" not in text and "is the expected result" not in text
+
+
+def test_procintervals_min_claims_thin_codes_flag_and_empty(tmp_path, capsys):
+    path = tmp_path / "c.csv"
+    pipe = Pipeline(path)
+    assert pipe.procedure_denial_intervals()["procedures"] == []
+    den = dict(billed_amount=100, allowed_amount=0, paid_amount=0, status="denied", denial_reason="not covered")
+    claims = [make_valid(f"CLM-A{i}", procedure_code="99213", **den) for i in range(60)]     # all denied
+    claims += [make_valid(f"CLM-B{i}", procedure_code="93000") for i in range(60)]            # none denied
+    claims += [make_valid(f"CLM-C{i}", procedure_code="80053") for i in range(3)]             # thin
+    pipe.ingest(claims)
+    out = pipe.procedure_denial_intervals()
+    assert out["codes_listed"] == 2 and out["codes_below_min"] == 1 and out["flagged"] == 2
+    assert [r["procedure_code"] for r in out["procedures"]] == ["93000", "99213"]
+    assert all(0 <= r["low"] <= r["denial_rate"] <= r["high"] <= 1 for r in out["procedures"])
+    assert pipe.procedure_denial_intervals(min_claims=1)["codes_listed"] == 3
+    assert cli.main(["procintervals"], store=path) == 0
+    o = json.loads(capsys.readouterr().out)
+    assert "not a finding" in o["note"] and o["overall_denial_rate"] == round(60 / 123, 4)
