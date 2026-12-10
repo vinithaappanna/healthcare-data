@@ -304,3 +304,19 @@ def test_blank_or_padded_claim_ids_and_case_variant_duplicates_are_flagged():
         assert any("blank or has surrounding spaces" in g for g in got), repr(bad)
     dup = check_status_vocabulary([ok, dict(ok, claim_id="clm-00007-000001")])
     assert any("duplicate claim id" in g for g in dup)
+
+
+def test_status_payment_consistency_flags_reason_on_paid_and_unpaid_non_denied():
+    from healthdata.quality import check_status_payment_consistency
+    rows = [
+        {"claim_id": "A", "status": "paid", "paid_amount": "50", "denial_reason": ""},
+        {"claim_id": "B", "status": "adjusted", "paid_amount": "20.5", "denial_reason": ""},
+        {"claim_id": "C", "status": "paid", "paid_amount": "50", "denial_reason": "not covered"},       # reason on a paid claim
+        {"claim_id": "D", "status": "paid", "paid_amount": "0", "denial_reason": ""},                    # paid status, no payment
+        {"claim_id": "E", "status": "adjusted", "paid_amount": "", "denial_reason": ""},                 # blank counts as no payment
+        {"claim_id": "F", "status": "denied", "paid_amount": "0", "denial_reason": "not covered"},       # denied side is another check
+        {"claim_id": "G", "status": "paid", "paid_amount": "abc", "denial_reason": ""},                  # non-numeric: other check
+    ]
+    issues = check_status_payment_consistency(rows)
+    assert sorted(i.split(":")[0] for i in issues) == ["C", "D", "E"]
+    assert check_status_payment_consistency([]) == []

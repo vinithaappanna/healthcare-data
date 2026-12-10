@@ -122,6 +122,27 @@ def check_age_plausibility(rows: list[dict]) -> list[str]:
             if not age_plausible(r.get("age_band"), r.get("procedure_code"), r.get("diagnosis_code"))]
 
 
+def check_status_payment_consistency(rows: list[dict]) -> list[str]:
+    """The other side of check_denial_reasons: a claim that is not denied
+    carries no denial reason and has a payment above zero (paid and adjusted
+    claims are paid claims here). Catches a status flipped without its amounts
+    or reason, which the denied-side checks cannot see. Rows with non-numeric
+    paid amounts are left to the amount-consistency check."""
+    issues = []
+    for row in rows:
+        if row.get("status") == "denied":
+            continue
+        if row.get("denial_reason"):
+            issues.append(f"{row['claim_id']}: {row.get('status')} claim carries a denial reason")
+        try:
+            paid = float(row.get("paid_amount") or 0)
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(paid) and paid <= 0:
+            issues.append(f"{row['claim_id']}: {row.get('status')} claim has no payment")
+    return issues
+
+
 def check_duplicate_denials_supported(rows: list[dict]) -> list[str]:
     """A claim denied as "duplicate claim" needs an earlier claim (lower
     claim_id) with the same member, procedure and service date; otherwise the
@@ -248,6 +269,7 @@ def check_repair_provenance(rows: list[dict]) -> list[str]:
 CHECKS = [
     ("amount consistency", check_amount_consistency),
     ("denial reasons", check_denial_reasons),
+    ("status and payment consistency", check_status_payment_consistency),
     ("one member per claim", check_duplicate_members_per_claim),
     ("billed within procedure range", check_billed_in_procedure_range),
     ("known diagnosis codes", check_known_diagnosis),
