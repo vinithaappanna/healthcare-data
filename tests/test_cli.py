@@ -946,3 +946,16 @@ def test_every_whole_store_command_is_deterministic_on_a_generated_store(tmp_pat
         if outs[0] != outs[1]:
             unstable.append(c)
     assert not unstable, f"output changed between two runs: {unstable}"
+
+
+def test_planintervals_command_wording_and_no_expected_result_claim(tmp_path, capsys):
+    import inspect
+    from healthdata import pipeline, report
+    path = store(tmp_path)
+    assert cli.main(["planintervals"], store=path) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert {p["plan"] for p in out["plans"]} == {"PPO", "HMO"} and all(0 <= p["low"] <= p["high"] <= 1 for p in out["plans"])
+    assert "not evidence of fairness" in out["note"] and "narrower" in out["note"]
+    # wording: overlap must never be called expected or the expected result
+    for text in (inspect.getsource(report), inspect.getsource(pipeline.Pipeline.plan_denial_intervals)):
+        assert "overlap with the overall rate is expected" not in text and "is the expected result" not in text

@@ -375,8 +375,10 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
             lines.append(f"| {plan} | {sum(c for _, c in reasons)} | {reasons[0][0]} | {reasons[0][1]} |")
     if plan_intervals:
         lines += ["", "## Plan denial rates with 95% intervals", "",
-                  "Wilson score intervals. The generator draws denials at the same rate for every plan, so "
-                  "overlap with the overall rate is expected; plan labels carry no benefit realism.", "",
+                  "Wilson score intervals. The generator draws denials at the same rate for every plan, so a plan "
+                  "that sits clearly apart would point to a data or generator problem; overlap describes this store and is not "
+                  "evidence of fairness. Claims are treated as independent although members hold many, so the intervals are "
+                  "narrower than they should be. Plan labels carry no benefit realism.", "",
                   "| Plan | Claims | Denial rate | 95% interval | Differs from overall |",
                   "| --- | ---: | ---: | --- | --- |"]
         for r in plan_intervals:

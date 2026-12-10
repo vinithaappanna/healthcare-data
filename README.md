@@ -51,6 +51,7 @@ python scripts/query.py arrivals        # per service month: active, new (first 
 python scripts/query.py sameday         # member-days with 2+ claims: share of claims and denial rate vs single-claim days, with a z-test
 python scripts/query.py ageintervals    # denial rate per age band with a 95% Wilson interval and a flag vs the overall rate
 python scripts/query.py reasonage       # does the denial-reason mix differ by age band? chi-square + Cramer's V
+python scripts/query.py planintervals   # denial rate per plan with a 95% Wilson interval and a flag vs the overall rate
 python scripts/query.py memberconc       # share of paid dollars held by the top 10% of members, plus Gini
 python scripts/query.py stoploss [--attachment 10000]   # illustrative excess-of-loss view: paid dollars above a per-member attachment point (synthetic, not annual, not a quote)
 python scripts/query.py appealscenario [--rates 0.05,0.1] [--exclude "Duplicate claim"]   # hypothetical review-queue sizing: billed dollars touched at assumed overturn rates (not a prediction)

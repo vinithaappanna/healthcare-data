@@ -591,8 +591,11 @@ class Pipeline:
         """Denial rate per plan with a Wilson score interval (95% by default),
         so small plans are not over-read. Plans are 'distinguishable' from the
         overall rate only when their interval excludes it. Synthetic data: the
-        generator draws denials at the same rate for every plan, so overlap
-        with the overall rate is the expected result."""
+        generator draws denials at the same rate for every plan, so a plan
+        whose interval excludes the overall rate would point to a data or
+        generator problem. Overlap describes this store and is not evidence
+        of fairness. Claims are counted as independent although members hold
+        many, so the intervals are narrower than they should be."""
         import math
 
         agg: dict[str, list] = {}
