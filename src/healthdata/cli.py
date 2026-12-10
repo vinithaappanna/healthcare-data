@@ -47,6 +47,7 @@
   python scripts/query.py sameday         # member-days with 2+ claims: share of claims and denial rate vs single-claim days, with a z-test
   python scripts/query.py ageintervals    # denial rate per age band with a 95% Wilson interval and a flag vs the overall rate
   python scripts/query.py reasonage       # does the denial-reason mix differ by age band? chi-square + Cramer V
+  python scripts/query.py reasonproc      # does the denial-reason mix differ by procedure code? chi-square + Cramer V
   python scripts/query.py planintervals   # denial rate per plan with a 95% Wilson interval and a flag vs the overall rate
   python scripts/query.py procintervals   # denial rate per procedure code (30+ claims) with a 95% Wilson interval and a flag vs the overall rate
   python scripts/query.py seqgaps         # claim numbers missing inside each batch's range
@@ -141,7 +142,7 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     ap_ = sub.add_parser("appealscenario"); ap_.add_argument("--rates", default="0.05,0.1,0.2,0.3"); ap_.add_argument("--exclude", action="append", default=[])
     sub.add_parser("stoploss").add_argument("--attachment", type=float, default=10000.0)
     sub.add_parser("originrates").add_argument("--exact", action="store_true")
-    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "batchdrift", "trendtest", "originmix", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pairs", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps", "utilization", "dxbreadth", "memberspan", "codemix", "repeatvisits", "denialfollowup", "firstclaim", "zerodiscount", "roundamount", "memberconflicts", "billedquartile", "seqgaps", "dxletter", "costspread", "codeconc", "claimconc", "arrivals", "sameday", "ageintervals", "reasonage", "planintervals", "procintervals"):
+    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "batchdrift", "trendtest", "originmix", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pairs", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps", "utilization", "dxbreadth", "memberspan", "codemix", "repeatvisits", "denialfollowup", "firstclaim", "zerodiscount", "roundamount", "memberconflicts", "billedquartile", "seqgaps", "dxletter", "costspread", "codeconc", "claimconc", "arrivals", "sameday", "ageintervals", "reasonage", "reasonproc", "planintervals", "procintervals"):
         sub.add_parser(name)        # whole-store views: no key
     args = parser.parse_args(argv)
     pipe = Pipeline(store or Path(__file__).resolve().parents[2] / "data" / "claims.csv")
@@ -273,6 +274,12 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
                           "note": "synthetic data; chi-square over denied claims only (age band x reason). A small p-value says the mix differs "
                                   "in this store and not why; a large one is not evidence the mix is the same. Claims are treated as independent "
                                   "though members hold many. Check small_cells before trusting the p-value. Age band is a synthetic label"}, indent=2))
+        return 0
+    if args.cmd == "reasonproc":
+        print(json.dumps({**pipe.denial_reason_mix_by_procedure(),
+                          "note": "synthetic data; chi-square over denied claims only (procedure code x reason). A small p-value says the mix differs "
+                                  "in this store and not why; a large one is not evidence the mix is the same. Claims are treated as independent "
+                                  "though members hold many. Check small_cells before trusting the p-value. Procedure codes are illustrative"}, indent=2))
         return 0
     if args.cmd == "batchdrift":
         print(json.dumps({**pipe.batch_denial_homogeneity(),

@@ -1321,6 +1321,16 @@ class Pipeline:
         the same. Age band is a synthetic label."""
         return self._reason_mix_test("age_band", "age_bands")
 
+    def denial_reason_mix_by_procedure(self) -> dict:
+        """The same chi-square test with procedure code as the row: among denied
+        claims only, does the mix of denial reasons differ by procedure code?
+        Same output fields as denial_reason_mix_by_age_band, with the row count
+        under "procedures". Check small_cells (smallest expected count under 5)
+        before trusting the p-value; with many codes some cells are thin. A small
+        p-value says the mix differs in this store and not why, and a large one
+        is not evidence the mix is the same. Procedure codes are illustrative."""
+        return self._reason_mix_test("procedure_code", "procedures")
+
     def _reason_mix_test(self, field: str, label: str) -> dict:
         cells: dict[tuple[str, str], int] = {}
         for r in self.load_store().values():

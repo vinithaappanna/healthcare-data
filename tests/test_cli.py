@@ -978,3 +978,20 @@ def test_procintervals_min_claims_thin_codes_flag_and_empty(tmp_path, capsys):
     assert cli.main(["procintervals"], store=path) == 0
     o = json.loads(capsys.readouterr().out)
     assert "not a finding" in o["note"] and o["overall_denial_rate"] == round(60 / 123, 4)
+
+
+def test_reasonproc_known_table_degenerate_and_cli(tmp_path, capsys):
+    path = tmp_path / "c.csv"
+    pipe = Pipeline(path)
+    den = dict(billed_amount=100, allowed_amount=0, paid_amount=0, status="denied")
+    assert "p_value" not in pipe.denial_reason_mix_by_procedure()
+    claims = [make_valid(f"CLM-A{i}", procedure_code="99213", denial_reason="not covered", **den) for i in range(20)]
+    claims += [make_valid(f"CLM-B{i}", procedure_code="93000", denial_reason="duplicate", **den) for i in range(20)]
+    pipe.ingest(claims)
+    out = pipe.denial_reason_mix_by_procedure()
+    assert out["procedures"] == 2 and out["reasons"] == 2 and out["denied_claims"] == 40
+    assert out["chi2"] == 40.0 and out["df"] == 1 and out["cramers_v"] == 1.0 and out["p_value"] < 0.001   # perfectly separated
+    assert out["min_expected"] == 10.0 and out["small_cells"] is False
+    assert cli.main(["reasonproc"], store=path) == 0
+    o = json.loads(capsys.readouterr().out)
+    assert "not evidence the mix is the same" in o["note"]

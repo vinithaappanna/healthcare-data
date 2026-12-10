@@ -52,6 +52,7 @@ python scripts/query.py sameday         # member-days with 2+ claims: share of c
 python scripts/query.py ageintervals    # denial rate per age band with a 95% Wilson interval and a flag vs the overall rate
 python scripts/query.py reasonage       # does the denial-reason mix differ by age band? chi-square + Cramer's V
 python scripts/query.py procintervals   # denial rate per procedure code (30+ claims) with a 95% Wilson interval and a flag vs the overall rate
+python scripts/query.py reasonproc      # does the denial-reason mix differ by procedure code? chi-square + Cramer V
 python scripts/query.py planintervals   # denial rate per plan with a 95% Wilson interval and a flag vs the overall rate
 python scripts/query.py memberconc       # share of paid dollars held by the top 10% of members, plus Gini
 python scripts/query.py stoploss [--attachment 10000]   # illustrative excess-of-loss view: paid dollars above a per-member attachment point (synthetic, not annual, not a quote)
