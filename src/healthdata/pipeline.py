@@ -2500,20 +2500,28 @@ class Pipeline:
         return out
 
     def monthly_trend(self) -> list[dict]:
-        """Month-over-month change in claim volume, paid dollars and denial
-        rate (percentage points). The first month has no prior, so its
-        changes are None. Synthetic, illustrative."""
-        months = self.monthly_financials()
+        """Compare each month only with its immediately preceding calendar month.
+
+        Missing months are not assumed to have zero claims. The first month
+        and months after a gap have no comparable base. Synthetic data.
+        """
+        def pct(cur, old):
+            return round((cur - old) / old, 4) if old else None
+
+        def index(label):
+            year, month = map(int, label.split("-"))
+            return year * 12 + month
+
         out = []
         prev = None
-        for m in months:
-            def pct(cur, old):
-                return round((cur - old) / old, 4) if old else None
+        for m in self.monthly_financials():
+            adjacent = prev is not None and index(m["month"]) - index(prev["month"]) == 1
             out.append({
                 "month": m["month"],
-                "claims_change": pct(m["claims"], prev["claims"]) if prev else None,
-                "paid_change": pct(m["paid"], prev["paid"]) if prev else None,
-                "denial_rate_pp": round((m["denial_rate"] - prev["denial_rate"]) * 100, 2) if prev else None,
+                "claims_change": pct(m["claims"], prev["claims"]) if adjacent else None,
+                "paid_change": pct(m["paid"], prev["paid"]) if adjacent else None,
+                "denial_rate_pp": round((m["denied"] / m["claims"] - prev["denied"] / prev["claims"]) * 100, 2)
+                if adjacent else None,
             })
             prev = m
         return out

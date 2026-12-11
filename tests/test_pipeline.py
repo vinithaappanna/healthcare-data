@@ -1405,3 +1405,18 @@ def test_reconcile_catches_incorrect_monthly_denied_count(tmp_path, monkeypatch)
     checks = {r["check"]: r for r in pipe.reconcile()}
     assert not checks["denied claims: monthly view"]["ok"]
     assert checks["denied claims: reasons"]["ok"]
+
+
+def test_monthly_trend_skips_missing_months_and_compares_across_year_boundary(tmp_path):
+    pipe = Pipeline(tmp_path / "claims.csv")
+    claims = [make_valid("CLM-OCT", service_date="2026-10-01"),
+              make_valid("CLM-DEC", service_date="2026-12-01"),
+              make_valid("CLM-JAN1", service_date="2027-01-01"),
+              make_valid("CLM-JAN2", service_date="2027-01-02",
+                         status="denied", paid_amount=0, denial_reason="timely filing exceeded")]
+    assert pipe.ingest(claims)["added"] == 4
+    oct_, dec, jan = pipe.monthly_trend()
+    assert oct_["claims_change"] is None
+    assert dec == {"month": "2026-12", "claims_change": None,
+                   "paid_change": None, "denial_rate_pp": None}
+    assert jan["claims_change"] == 1.0 and jan["denial_rate_pp"] == 50.0

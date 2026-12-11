@@ -486,7 +486,8 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
     if trend and len(trend) > 1:
         def fmt(v, suffix=""):
             return "-" if v is None else f"{v:+.1%}" if suffix == "%" else f"{v:+.2f} pp"
-        lines += ["", "## Month-over-month trend (last 6 complete months)", "", MONTH_NOTE, "",
+        lines += ["", "## Month-over-month trend (up to 6 ended months with data)", "", MONTH_NOTE, "",
+                  "A dash means there is no comparable prior calendar month or the prior value is zero for a percent change.", "",
                   "| Month | Claims | Paid | Denial rate |", "| --- | ---: | ---: | ---: |"]
         for t in trend[-6:]:
             lines.append(f"| {t['month']} | {fmt(t['claims_change'], '%')} | "
