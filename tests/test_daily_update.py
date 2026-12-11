@@ -67,7 +67,7 @@ def test_report_only_without_store_fails_cleanly(tmp_path):
 def test_guard_turns_a_repeat_run_into_report_only(tmp_path, capsys):
     import datetime as dt
     mod = load_script()
-    t0 = dt.datetime(2026, 12, 3, 20, 0)
+    t0 = dt.datetime(2026, 12, 3, 18, 0)
     assert mod.main(root=tmp_path, min_hours=4, now=t0) == 0
     store = tmp_path / "data" / "claims.csv"
     before = store.read_bytes()
@@ -108,3 +108,25 @@ def test_cli_applies_guard_by_default_and_force_overrides(tmp_path, capsys):
     assert "batch B02" in capsys.readouterr().out
     assert mod.cli(["--report-only"], root=tmp_path, now=t0 + dt.timedelta(hours=9)) == 0
     assert "no batch added" in capsys.readouterr().out
+
+
+def test_batch_clock_handles_offsets_legacy_logs_and_dst(tmp_path):
+    import datetime as dt
+    mod = load_script()
+    log = tmp_path / "log.json"
+    # Spring-forward night: 00:30 EST to 04:30 EDT is three elapsed hours.
+    log.write_text('{"last_batch_at": "2026-03-08T00:30:00"}')
+    now = dt.datetime.fromisoformat("2026-03-08T04:30:00-04:00")
+    assert mod.recent_batch_age_hours(log, now) == 3.0
+    log.write_text('{"last_batch_at": "2026-03-08T05:30:00+00:00"}')
+    assert mod.recent_batch_age_hours(log, now) == 3.0
+
+
+def test_new_round_writes_utc_and_uses_new_york_batch_date(tmp_path):
+    import datetime as dt
+    import json
+    mod = load_script()
+    stamp = dt.datetime.fromisoformat("2026-12-12T02:30:00+00:00")
+    assert mod.main(root=tmp_path, now=stamp) == 0
+    log = json.loads((tmp_path / "data" / "round_log.json").read_text())
+    assert log == {"last_batch_at": stamp.isoformat(), "batch": "CLM-61211-B01"}

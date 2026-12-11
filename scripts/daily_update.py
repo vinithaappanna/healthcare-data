@@ -8,6 +8,7 @@ import datetime as dt
 import json
 import sys
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
@@ -20,8 +21,14 @@ ROOT = Path(__file__).resolve().parents[1]
 STORE = ROOT / "data" / "claims.csv"
 REPORTS = ROOT / "reports"
 BATCH_SIZE = 60
+ROUND_TZ = ZoneInfo("America/New_York")
 MIN_HOURS_BETWEEN_BATCHES = 4.0     # rounds run every 5 hours; a second batch inside 4 hours is almost surely a repeat run
 ROUND_LOG_NAME = "round_log.json"   # committed next to the store, so the guard survives a sandbox reset
+
+
+def as_utc(stamp: dt.datetime) -> dt.datetime:
+    """Legacy offset-free round timestamps are New York wall time."""
+    return (stamp if stamp.tzinfo is not None else stamp.replace(tzinfo=ROUND_TZ)).astimezone(dt.timezone.utc)
 
 
 def recent_batch_age_hours(log_path: Path, now: dt.datetime) -> float | None:
@@ -30,7 +37,7 @@ def recent_batch_age_hours(log_path: Path, now: dt.datetime) -> float | None:
         last = dt.datetime.fromisoformat(json.loads(log_path.read_text())["last_batch_at"])
     except (OSError, ValueError, KeyError, TypeError):
         return None
-    return (now - last).total_seconds() / 3600
+    return (as_utc(now) - as_utc(last)).total_seconds() / 3600
 
 
 def main(root: Path | None = None, report_only: bool = False, min_hours: float = 0.0,
@@ -48,12 +55,12 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
     # the day with a batch sequence number taken from the store. Same day +
     # same store state reproduces the same batch; a new round never
     # regenerates claim ids the dedupe grain would swallow.
-    today = dt.date.today()
+    now = as_utc(now or dt.datetime.now(dt.timezone.utc))
+    today = now.astimezone(ROUND_TZ).date()
     day_seed = int(today.strftime("%Y%m%d"))
     day_prefix = f"CLM-{day_seed % 100000:05d}"
 
     pipe = Pipeline(STORE)
-    now = now or dt.datetime.now()
     log_path = STORE.parent / ROUND_LOG_NAME
     age = recent_batch_age_hours(log_path, now)
     if not report_only and min_hours and age is not None and 0 <= age < min_hours:
