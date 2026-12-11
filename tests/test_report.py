@@ -99,3 +99,54 @@ def test_plot_dollar_waterfall_writes_png_and_skips_empty(tmp_path):
     assert not (tmp_path / "n.png").exists()
     md = report.render_markdown([], [], [], 3, waterfall=w)
     assert "![Where billed dollars go](dollar_waterfall.png)" in md
+
+
+def test_procedure_intervals_section():
+    pi = {"overall_denial_rate": 0.15, "min_claims": 30, "codes_listed": 2,
+          "codes_below_min": 1, "flagged": 1,
+          "procedures": [
+              {"procedure_code": "99213", "claims": 100, "denial_rate": 0.20,
+               "low": 0.12, "high": 0.28, "differs_from_overall": False},
+              {"procedure_code": "27447", "claims": 50, "denial_rate": 0.40,
+               "low": 0.26, "high": 0.54, "differs_from_overall": True}]}
+    md = report.render_markdown(MONTHLY, REASONS, MIX, 95, proc_intervals=pi)
+    assert "## Procedure denial rates with intervals" in md
+    assert "27447" in md
+    assert "| 27447 | 50 | 40.0% | 26.0% to 54.0% | yes |" in md
+    assert "prompts to look, not findings" in md
+
+
+def test_procedure_intervals_section_skipped_when_empty():
+    md = report.render_markdown(MONTHLY, REASONS, MIX, 95,
+                                proc_intervals={"procedures": []})
+    assert "Procedure denial rates with intervals" not in md
+
+
+def test_reason_mix_by_procedure_section():
+    rm = {"procedures": 5, "reasons": 3, "denied_claims": 200, "chi2": 12.3,
+          "df": 8, "p_value": 0.14, "cramers_v": 0.09, "min_expected": 3.1,
+          "small_cells": True}
+    md = report.render_markdown(MONTHLY, REASONS, MIX, 95, reason_mix_proc=rm)
+    assert "## Denial-reason mix by procedure" in md
+    assert "chi2 = 12.3" in md
+    assert "p-value is approximate" in md
+    assert "not evidence" in md
+
+
+def test_reason_mix_by_procedure_skipped_without_chi2():
+    md = report.render_markdown(MONTHLY, REASONS, MIX, 95,
+                                reason_mix_proc={"procedures": 1, "reasons": 1})
+    assert "Denial-reason mix by procedure" not in md
+
+
+def test_proc_costs_section():
+    pc = {"min_claims": 30, "codes_listed": 2, "codes_below_min": 0,
+          "procedures": [
+              {"procedure_code": "27447", "claims": 80, "network_discount": 0.55,
+               "member_cost_share": 0.18, "avg_allowed": 12000.0},
+              {"procedure_code": "99213", "claims": 300, "network_discount": 0.40,
+               "member_cost_share": 0.10, "avg_allowed": 95.0}]}
+    md = report.render_markdown(MONTHLY, REASONS, MIX, 95, proc_costs=pc)
+    assert "## Cost sharing by procedure" in md
+    assert "| 27447 | 80 | 55.0% | 18.0% | $12,000 |" in md
+    assert "not real benefit design" in md

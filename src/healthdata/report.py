@@ -58,7 +58,10 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                     member_denials: dict | None = None,
                     plan_intervals: list[dict] | None = None,
                     plan_age: dict | None = None,
-                    proc_screen: dict | None = None) -> str:
+                    proc_screen: dict | None = None,
+                    proc_intervals: dict | None = None,
+                    reason_mix_proc: dict | None = None,
+                    proc_costs: dict | None = None) -> str:
     generated_at = generated_at or dt.datetime.now(dt.timezone.utc)
     total_paid = sum(m["paid"] for m in monthly)
     total_billed = sum(m["billed"] for m in monthly)
@@ -405,6 +408,44 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                              f"{h['low']:.1%} to {h['high']:.1%} | {h['gap_pp']:+.1f} pp |")
         else:
             lines += ["", "No procedure's interval excludes the overall rate."]
+    if proc_intervals and proc_intervals.get("procedures"):
+        pi = proc_intervals
+        lines += ["", "## Procedure denial rates with intervals", "",
+                  f"{pi['codes_listed']} procedure codes with {pi['min_claims']}+ claims "
+                  f"({pi['codes_below_min']} thinner codes counted, not listed), 95% Wilson intervals "
+                  f"against the overall denial rate ({pi['overall_denial_rate']:.1%}). {pi['flagged']} code(s) "
+                  "have an interval that excludes the overall rate. Claims are treated as independent although "
+                  "members hold many, so the intervals are narrower than they should be, and with this many codes "
+                  "an occasional flag arrives by chance: prompts to look, not findings. Codes are illustrative. ",
+                  "Top 10 by claim count.", "",
+                  "| Procedure | Claims | Denial rate | 95% interval | Differs from overall |",
+                  "| --- | ---: | ---: | --- | --- |"]
+        for r in pi["procedures"][:10]:
+            lines.append(f"| {r['procedure_code']} | {r['claims']} | {r['denial_rate']:.1%} | "
+                         f"{r['low']:.1%} to {r['high']:.1%} | "
+                         f"{'yes' if r['differs_from_overall'] else 'no'} |")
+    if reason_mix_proc and "chi2" in reason_mix_proc:
+        rm = reason_mix_proc
+        small = ("The smallest expected cell count is below 5, so the p-value is approximate. "
+                 if rm["small_cells"] else "")
+        lines += ["", "## Denial-reason mix by procedure", "",
+                  f"Among {rm['denied_claims']} denied claims, a chi-square test of the denial-reason mix across "
+                  f"{rm['procedures']} procedure codes: chi2 = {rm['chi2']}, df = {rm['df']}, "
+                  f"p = {rm['p_value']}, Cramer's V = {rm['cramers_v']}. " + small +
+                  "A small p-value says the mix differs in this store, not why; a large one is not evidence "
+                  "the mix is the same. Procedure codes are illustrative synthetic labels."]
+    if proc_costs and proc_costs.get("procedures"):
+        pc = proc_costs
+        lines += ["", "## Cost sharing by procedure", "",
+                  f"Non-denied claims only, dollar-weighted per procedure code ({pc['codes_listed']} codes with "
+                  f"{pc['min_claims']}+ claims; {pc['codes_below_min']} thinner codes counted, not listed). "
+                  "Highest member cost share first, top 10 shown. Illustrative synthetic metrics, not real "
+                  "benefit design.", "",
+                  "| Procedure | Claims | Network discount | Member cost share | Avg allowed |",
+                  "| --- | ---: | ---: | ---: | ---: |"]
+        for r in pc["procedures"][:10]:
+            lines.append(f"| {r['procedure_code']} | {r['claims']} | {r['network_discount']:.1%} | "
+                         f"{r['member_cost_share']:.1%} | ${r['avg_allowed']:,.0f} |")
     if member_denials and member_denials["members"]:
         lines += ["", "## Member denial experience", "",
                   f"Members with {member_denials['min_claims']}+ claims ({member_denials['members']}). "
