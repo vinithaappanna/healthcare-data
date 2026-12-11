@@ -81,7 +81,7 @@ def test_whole_store_commands_and_reconcile_exit_code(tmp_path, capsys):
     path = store(tmp_path)
     assert cli.main(["reconcile"], store=path) == 0
     rows = json.loads(capsys.readouterr().out)
-    assert len(rows) == 8 and all(r["ok"] for r in rows)
+    assert len(rows) == 9 and all(r["ok"] for r in rows)
     assert cli.main(["origins"], store=path) == 0
     n = len(Pipeline(path).load_store())
     assert json.loads(capsys.readouterr().out) == {"generated": n}

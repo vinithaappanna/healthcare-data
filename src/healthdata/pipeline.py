@@ -258,6 +258,7 @@ class Pipeline:
         paid = round(sum(float(r["paid_amount"] or 0) for r in store.values()), 2)
         monthly = self.monthly_financials()
         bands = self.age_band_costs()
+        denied = sum(r["status"] == "denied" for r in store.values())
         checks = [
             ("claims: monthly view", sum(m["claims"] for m in monthly), n),
             ("claims: plan mix", sum(c for _p, c in self.plan_mix()), n),
@@ -268,8 +269,8 @@ class Pipeline:
             # age bands store a per-claim average rounded to cents, so allow that rounding
             ("paid $: age bands", round(sum(b["avg_paid"] * b["claims"] for b in bands), 2), paid,
              0.005 * n + 0.01),
-            ("denied claims: reasons", sum(c for _r, c in self.denial_reasons()),
-             sum(1 for r in store.values() if r["status"] == "denied")),
+            ("denied claims: monthly view", sum(m["denied"] for m in monthly), denied),
+            ("denied claims: reasons", sum(c for _r, c in self.denial_reasons()), denied),
         ]
         out = []
         for name, a, b, *tol in checks:
@@ -507,7 +508,7 @@ class Pipeline:
                 "origins": self.origin_counts()}
 
     def monthly_financials(self) -> list[dict]:
-        """Billed/allowed/paid totals and denial rate per service month."""
+        """Billed/allowed/paid totals, exact denied count and rounded rate per service month."""
         store = self.load_store()
         months: dict[str, dict] = {}
         for row in store.values():
@@ -530,6 +531,7 @@ class Pipeline:
                 "billed": round(m["billed"], 2),
                 "allowed": round(m["allowed"], 2),
                 "paid": round(m["paid"], 2),
+                "denied": m["denied"],
                 "denial_rate": round(m["denied"] / m["claims"], 4) if m["claims"] else 0.0,
             })
         return out

@@ -20,11 +20,14 @@ def test_two_rounds_add_batches_and_write_full_report(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "batch B01" in out and "batch B02" in out          # each round adds a new batch
     with (tmp_path / "data" / "claims.csv").open() as fh:
-        assert len(list(csv.DictReader(fh))) == 2 * mod.BATCH_SIZE
+        rows = list(csv.DictReader(fh))
+        assert len(rows) == 2 * mod.BATCH_SIZE
     md = (tmp_path / "reports" / "claims_report.md").read_text()
     for section in ("## Monthly financials", "## Data quality gates", "## Cost sharing by plan",
                     "## Paid-amount concentration", "## Procedures behind the top denial reasons"):
         assert section in md
+    denied = sum(r["status"] == "denied" for r in rows)
+    assert f"denied {denied} overall" in md
     assert "synthetic" in md.lower()
     assert (tmp_path / "reports" / "monthly_financials.png").exists()
 

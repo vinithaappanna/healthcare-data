@@ -67,7 +67,10 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
     generated_at = generated_at or dt.datetime.now(dt.timezone.utc)
     total_paid = sum(m["paid"] for m in monthly)
     total_billed = sum(m["billed"] for m in monthly)
-    denied = sum(m["denial_rate"] * m["claims"] for m in monthly)
+    # The pipeline supplies exact counts. For older callers passing only a
+    # rounded rate, avoid truncating products just below a whole count.
+    denied = sum(m["denied"] if "denied" in m else round(m["denial_rate"] * m["claims"])
+                 for m in monthly)
     lines = [
         "# Healthcare Data - claims pipeline report",
         "",
@@ -76,7 +79,7 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
         "",
         f"**{total_claims} claims** in store. "
         f"Billed ${total_billed:,.0f}, paid ${total_paid:,.0f}, "
-        f"denied {int(denied)} overall.",
+        f"denied {denied} overall.",
         "",
         "## Monthly financials",
         "",
@@ -434,7 +437,7 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                   f"against the overall denial rate ({pi['overall_denial_rate']:.1%}). {pi['flagged']} code(s) "
                   "have an interval that excludes the overall rate. Claims are treated as independent although "
                   "members hold many, so the intervals are narrower than they should be, and with this many codes "
-                  "an occasional flag arrives by chance: prompts to look, not findings. Codes are illustrative. ",
+                  "an occasional flag arrives by chance: prompts to look, not findings. Codes are illustrative.",
                   "Top 10 by claim count.", "",
                   "| Procedure | Claims | Denial rate | 95% interval | Differs from overall |",
                   "| --- | ---: | ---: | --- | --- |"]

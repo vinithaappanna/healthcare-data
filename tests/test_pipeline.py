@@ -54,7 +54,8 @@ def test_monthly_financials_math(tmp_path):
     assert m["month"] == "2026-11"
     assert m["claims"] == 2
     assert m["billed"] == 300.0 and m["allowed"] == 230.0 and m["paid"] == 60.0
-    assert m["denial_rate"] == 0.5
+    assert m["denied"] == 1 and m["denial_rate"] == 0.5
+    assert next(r for r in pipe.reconcile() if r["check"] == "denied claims: monthly view")["ok"]
 
 
 def test_denial_reasons_and_plan_mix(tmp_path):
@@ -482,7 +483,7 @@ def test_reconcile_passes_on_clean_store_and_catches_dropped_rows(tmp_path):
     pipe = Pipeline(tmp_path / "r.csv")
     pipe.ingest(ClaimGenerator(seed=33).claims(250))
     out = pipe.reconcile()
-    assert len(out) == 8 and all(r["ok"] for r in out)
+    assert len(out) == 9 and all(r["ok"] for r in out)
     # a blank plan_type silently drops the row from the plan views: reconcile must say so
     store = pipe.load_store()
     victim = next(iter(store.values()))
@@ -1392,3 +1393,15 @@ def test_code_concentration_shares_herfindahl_and_blank(tmp_path):
     assert out["claims"] == 4 and out["codes"] == 2 and out["herfindahl"] == 0.625      # 0.75^2 + 0.25^2
     assert out["top"][0] == {"code": "99213", "claims": 3, "claim_share": 0.75, "billed_share": 0.5}
     assert pipe.code_concentration(top=1)["top"][1:] == []
+
+
+def test_reconcile_catches_incorrect_monthly_denied_count(tmp_path, monkeypatch):
+    pipe = Pipeline(tmp_path / "claims.csv")
+    pipe.ingest([make_valid("CLM-D", paid_amount=0, status="denied",
+                            denial_reason="timely filing exceeded")])
+    monthly = pipe.monthly_financials()
+    monthly[0]["denied"] = 0
+    monkeypatch.setattr(pipe, "monthly_financials", lambda: monthly)
+    checks = {r["check"]: r for r in pipe.reconcile()}
+    assert not checks["denied claims: monthly view"]["ok"]
+    assert checks["denied claims: reasons"]["ok"]

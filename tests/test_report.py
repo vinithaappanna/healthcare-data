@@ -168,3 +168,16 @@ def test_diagnosis_intervals_section():
 def test_diagnosis_intervals_section_skipped_when_empty():
     md = report.render_markdown(MONTHLY, REASONS, MIX, 95, dx_intervals=[])
     assert "Diagnosis denial rates with intervals" not in md
+
+
+def test_report_uses_exact_denied_count_instead_of_inverting_rounded_rate():
+    monthly = [dict(MONTHLY[0], month="2026-09", claims=3, denied=1, denial_rate=0.3333)]
+    assert "denied 1 overall" in report.render_markdown(monthly, [], [], 3)
+    # Rounding the product does not reliably recover the count for large months.
+    monthly[0].update(claims=35000, denied=7001, denial_rate=0.2)
+    assert "denied 7001 overall" in report.render_markdown(monthly, [], [], 35000)
+
+
+def test_report_legacy_monthly_rows_round_instead_of_truncating():
+    monthly = [dict(MONTHLY[0], claims=3, denial_rate=0.3333)]
+    assert "denied 1 overall" in report.render_markdown(monthly, [], [], 3)
