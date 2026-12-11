@@ -150,3 +150,21 @@ def test_proc_costs_section():
     assert "## Cost sharing by procedure" in md
     assert "| 27447 | 80 | 55.0% | 18.0% | $12,000 |" in md
     assert "not real benefit design" in md
+
+
+def test_diagnosis_intervals_section():
+    dx = [{"code": "M54.5", "claims": 100, "denial_rate": 0.20, "low": 0.12,
+           "high": 0.28, "differs_from_overall": False},
+          {"code": "I10", "claims": 80, "denial_rate": 0.45, "low": 0.33,
+           "high": 0.57, "differs_from_overall": True}]
+    md = report.render_markdown(MONTHLY, REASONS, MIX, 95, dx_intervals=dx, dx_overall_rate=0.21)
+    assert "overall denial rate (21.0%)" in md
+    assert "## Diagnosis denial rates with intervals" in md
+    assert "| I10 | 80 | 45.0% | 33.0% to 57.0% | yes |" in md
+    assert "prompts to look, not findings" in md
+    assert "1 code(s)" in md
+
+
+def test_diagnosis_intervals_section_skipped_when_empty():
+    md = report.render_markdown(MONTHLY, REASONS, MIX, 95, dx_intervals=[])
+    assert "Diagnosis denial rates with intervals" not in md

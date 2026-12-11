@@ -61,7 +61,9 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                     proc_screen: dict | None = None,
                     proc_intervals: dict | None = None,
                     reason_mix_proc: dict | None = None,
-                    proc_costs: dict | None = None) -> str:
+                    proc_costs: dict | None = None,
+                    dx_intervals: list[dict] | None = None,
+                    dx_overall_rate: float | None = None) -> str:
     generated_at = generated_at or dt.datetime.now(dt.timezone.utc)
     total_paid = sum(m["paid"] for m in monthly)
     total_billed = sum(m["billed"] for m in monthly)
@@ -115,6 +117,22 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
         for d in diagnoses:
             lines.append(f"| {d['code']} | {d['description']} | {d['claims']} | "
                          f"${d['avg_billed']:,.0f} | ${d['paid']:,.0f} | {d['denial_rate']:.1%} |")
+    if dx_intervals:
+        flagged = sum(1 for r in dx_intervals if r["differs_from_overall"])
+        benchmark = (f"overall denial rate ({dx_overall_rate:.1%})"
+                     if dx_overall_rate is not None else "overall denial rate")
+        lines += ["", "## Diagnosis denial rates with intervals", "",
+                  f"{len(dx_intervals)} diagnosis codes with 30+ claims, 95% Wilson intervals against the "
+                  f"{benchmark}. {flagged} code(s) have an interval that excludes the overall rate. "
+                  "The intervals treat claims from the same member as independent, and the screen does not "
+                  "adjust for checking multiple codes. Flags are prompts to look, not findings. "
+                  "Codes are illustrative. Up to 10 codes shown, ordered by claim count.", "",
+                  "| Diagnosis | Claims | Denial rate | 95% interval | Differs from overall |",
+                  "| --- | ---: | ---: | --- | --- |"]
+        for r in dx_intervals[:10]:
+            lines.append(f"| {r['code']} | {r['claims']} | {r['denial_rate']:.1%} | "
+                         f"{r['low']:.1%} to {r['high']:.1%} | "
+                         f"{'yes' if r['differs_from_overall'] else 'no'} |")
     if dx_proc_pairs:
         lines += ["", "## Most common diagnosis/procedure pairs", "",
                   "Pairs come from independent synthetic draws: this shows the generator's mix, "

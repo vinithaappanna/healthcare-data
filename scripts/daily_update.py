@@ -122,6 +122,8 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
                                proc_intervals=pipe.procedure_denial_intervals(),
                                reason_mix_proc=pipe.denial_reason_mix_by_procedure(),
                                proc_costs=pipe.procedure_cost_sharing(),
+                               dx_intervals=pipe.diagnosis_denial_intervals(),
+                               dx_overall_rate=pipe.store_summary()["denial_rate"],
                                dx_proc_pairs=pipe.diagnosis_procedure_pairs(),
                                reasons_by_month=pipe.denial_reasons_by_month(),
                                statuses=pipe.status_breakdown(),
