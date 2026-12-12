@@ -171,3 +171,21 @@ def test_cli_rejects_typos_and_conflicting_modes_before_writes(tmp_path, capsys)
     assert err.value.code == 0
     assert "--report-only" in capsys.readouterr().out
     assert not (tmp_path / "data").exists()
+
+
+def test_partial_synthetic_batch_fails_even_if_store_checks_pass(tmp_path, capsys, monkeypatch):
+    mod = load_script()
+    original = mod.ClaimGenerator.claims
+
+    def partial(generator, *args, **kwargs):
+        rows = original(generator, *args, **kwargs)
+        rows[-1]["status"] = "invalid"
+        rows[-2] = rows[0].copy()
+        return rows
+
+    monkeypatch.setattr(mod.ClaimGenerator, "claims", partial)
+    assert mod.main(root=tmp_path) == 1
+    assert "added 58 of 60 claims (1 rejected, 1 duplicate ids)" in capsys.readouterr().out
+    md = (tmp_path / "reports" / "claims_report.md").read_text()
+    assert "| batch completeness | 1 | FAIL |" in md
+    assert "Every view accounts for the whole store" in md

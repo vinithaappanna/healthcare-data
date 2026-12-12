@@ -68,6 +68,7 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
         print(f"GUARD: a batch was added {age:.1f} h ago (< {min_hours:g} h); running report-only. "
               "Use --force to add another batch.")
         report_only = True
+    batch_issues = []
     if report_only:
         if not STORE.exists():
             print("no store to report on; run a full round first")
@@ -81,6 +82,9 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
                                                           spread_days=SERVICE_SPREAD_DAYS)
 
         stats = pipe.ingest(batch)
+        if stats["added"] != BATCH_SIZE:
+            batch_issues.append(f"added {stats['added']} of {BATCH_SIZE} claims "
+                                f"({len(stats['rejected'])} rejected, {stats['duplicates']} duplicate ids)")
         log_path.write_text(json.dumps({"last_batch_at": now.isoformat(timespec="seconds"), "batch": f"{day_prefix}-B{batch_no:02d}"}) + "\n")
         fixed = pipe.harmonize_members()
         if fixed:
@@ -96,6 +100,8 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
         return 1
     gates = run_checks(rows)
     reconciliation = pipe.reconcile()
+    if batch_issues:
+        gates = [("batch completeness", batch_issues)] + gates
     issues = [f"{name}: {issue}" for name, findings in gates for issue in findings]
     issues.extend(f"reconciliation: {r['check']} view {r['view']} != store {r['store']}"
                   for r in reconciliation if not r["ok"])
