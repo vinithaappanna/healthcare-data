@@ -4,6 +4,7 @@
 non-zero if any quality check fails - a bad batch is loud, not silent."""
 from __future__ import annotations
 
+import argparse
 import datetime as dt
 import json
 import sys
@@ -177,9 +178,15 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
 
 
 def cli(args: list[str], root: Path | None = None, now: dt.datetime | None = None) -> int:
-    """Command-line behaviour: the batch guard is ON unless --force is given."""
-    return main(root=root, report_only="--report-only" in args, now=now,
-                min_hours=0.0 if "--force" in args else MIN_HOURS_BETWEEN_BATCHES)
+    """Parse arguments before touching the store or reports."""
+    parser = argparse.ArgumentParser(description="Update the synthetic claims store and report.",
+                                     allow_abbrev=False)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--report-only", action="store_true", help="Rebuild reports without adding a batch.")
+    mode.add_argument("--force", action="store_true", help="Add a batch even within the repeat-guard window.")
+    options = parser.parse_args(args)
+    return main(root=root, report_only=options.report_only, now=now,
+                min_hours=0.0 if options.force else MIN_HOURS_BETWEEN_BATCHES)
 
 
 if __name__ == "__main__":

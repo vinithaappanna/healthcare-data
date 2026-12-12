@@ -155,3 +155,19 @@ def test_daily_report_and_exit_status_use_the_same_check_results(tmp_path, capsy
     md = (tmp_path / "reports" / "claims_report.md").read_text()
     assert "| test gate | 1 | FAIL |" in md
     assert "| test check | 1 | 2 | **NO** |" in md
+
+
+def test_cli_rejects_typos_and_conflicting_modes_before_writes(tmp_path, capsys):
+    import pytest
+    mod = load_script()
+    for args in (["--report-onl"], ["--unknown"], ["--force", "--report-only"]):
+        with pytest.raises(SystemExit) as err:
+            mod.cli(args, root=tmp_path)
+        assert err.value.code == 2
+        assert not (tmp_path / "data").exists()
+        assert not (tmp_path / "reports").exists()
+    with pytest.raises(SystemExit) as err:
+        mod.cli(["--help"], root=tmp_path)
+    assert err.value.code == 0
+    assert "--report-only" in capsys.readouterr().out
+    assert not (tmp_path / "data").exists()
