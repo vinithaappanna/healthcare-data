@@ -11,6 +11,7 @@ import math
 import csv
 from collections import Counter
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from .claims import AGE_BANDS, PLAN_TYPES
 
@@ -94,6 +95,22 @@ class Pipeline:
         with self.store_path.open(newline="", encoding="utf-8") as fh:
             return {row["claim_id"]: row for row in csv.DictReader(fh)}
 
+    def _write_store(self, store: dict[str, dict]) -> None:
+        """Replace the CSV only after its new contents have been written."""
+        self.store_path.parent.mkdir(parents=True, exist_ok=True)
+        temp = None
+        try:
+            with NamedTemporaryFile(mode="w", newline="", encoding="utf-8", delete=False,
+                                    dir=self.store_path.parent, prefix=f".{self.store_path.name}-") as fh:
+                temp = Path(fh.name)
+                writer = csv.DictWriter(fh, fieldnames=FIELDNAMES)
+                writer.writeheader()
+                writer.writerows(store.values())
+            temp.replace(self.store_path)
+        finally:
+            if temp is not None:
+                temp.unlink(missing_ok=True)
+
     def ingest(self, claims: list[dict]) -> dict:
         """Validate and append new claims. Returns ingest stats; bad rows are
         rejected with their problems listed; an id already in the store is kept as is
@@ -123,11 +140,8 @@ class Pipeline:
             store[claim["claim_id"]] = {name: claim.get(name, "") for name in FIELDNAMES}
             store[claim["claim_id"]]["data_origin"] = claim.get("data_origin") or "generated"
             added += 1
-        self.store_path.parent.mkdir(parents=True, exist_ok=True)
-        with self.store_path.open("w", newline="", encoding="utf-8") as fh:
-            writer = csv.DictWriter(fh, fieldnames=FIELDNAMES)
-            writer.writeheader()
-            writer.writerows(store.values())
+        if added or not self.store_path.exists():
+            self._write_store(store)
         return {"added": added, "duplicates": duplicates, "rejected": rejected, "total": len(store)}
 
     def harmonize_members(self) -> int:
@@ -155,10 +169,7 @@ class Pipeline:
         changed += self._repair_unsupported_duplicate_denials(store)
         changed += self._redistribute_service_dates(store)
         if changed:
-            with self.store_path.open("w", newline="", encoding="utf-8") as fh:
-                writer = csv.DictWriter(fh, fieldnames=FIELDNAMES)
-                writer.writeheader()
-                writer.writerows(store.values())
+            self._write_store(store)
         return changed
 
     @staticmethod

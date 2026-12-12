@@ -1420,3 +1420,25 @@ def test_monthly_trend_skips_missing_months_and_compares_across_year_boundary(tm
     assert dec == {"month": "2026-12", "claims_change": None,
                    "paid_change": None, "denial_rate_pp": None}
     assert jan["claims_change"] == 1.0 and jan["denial_rate_pp"] == 50.0
+
+
+def test_partial_csv_write_leaves_original_store_and_removes_temp_file(tmp_path, monkeypatch):
+    import csv
+    import pytest
+    store = tmp_path / "claims.csv"
+    pipe = Pipeline(store)
+    pipe.ingest([make_valid("CLM-A")])
+    before = store.read_bytes()
+
+    def fail_after_one_row(writer, rows):
+        writer.writerow(next(iter(rows)))
+        raise OSError("simulated incomplete write")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(csv.DictWriter, "writerows", fail_after_one_row)
+        with pytest.raises(OSError, match="incomplete write"):
+            pipe.ingest([make_valid("CLM-B")])
+        assert pipe.ingest([make_valid("CLM-A")])["duplicates"] == 1
+    assert store.read_bytes() == before and set(tmp_path.iterdir()) == {store}
+    assert pipe.ingest([make_valid("CLM-B")])["total"] == 2
+    assert set(pipe.load_store()) == {"CLM-A", "CLM-B"}
