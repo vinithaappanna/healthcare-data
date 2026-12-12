@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from healthdata import report
 from healthdata.claims import SERVICE_SPREAD_DAYS, ClaimGenerator, next_batch_index
 from healthdata.pipeline import Pipeline
-from healthdata.quality import load_rows, run_all, run_checks
+from healthdata.quality import load_rows, run_checks
 
 ROOT = Path(__file__).resolve().parents[1]
 STORE = ROOT / "data" / "claims.csv"
@@ -89,14 +89,17 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
         for rej in stats["rejected"]:
             print(f"REJECTED {rej['claim_id']}: {', '.join(rej['problems'])}")
 
-    issues = run_all(STORE)
+    rows = load_rows(STORE)
+    if rows is None:
+        print(f"QUALITY ISSUE: store not found: {STORE}")
+        return 1
+    gates = run_checks(rows)
+    reconciliation = pipe.reconcile()
+    issues = [f"{name}: {issue}" for name, findings in gates for issue in findings]
+    issues.extend(f"reconciliation: {r['check']} view {r['view']} != store {r['store']}"
+                  for r in reconciliation if not r["ok"])
     for issue in issues:
         print(f"QUALITY ISSUE: {issue}")
-
-    for r in pipe.reconcile():
-        if not r["ok"]:
-            issues.append(f"reconciliation: {r['check']} view {r['view']} != store {r['store']}")
-            print(f"QUALITY ISSUE: {issues[-1]}")
 
     REPORTS.mkdir(exist_ok=True)
     monthly = pipe.monthly_financials()
@@ -137,13 +140,13 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
                                member_dist=pipe.member_claim_distribution(),
                                dup_leakage=pipe.duplicate_leakage(),
                                size_bands=pipe.claim_size_bands(),
-                               reconciliation=pipe.reconcile(),
+                               reconciliation=reconciliation,
                                origins=pipe.origin_counts(),
                                per_member=pipe.plan_per_member(),
                                repeat_denials=pipe.repeat_denial_members(),
                                denied_dollars=pipe.denied_dollars_by_reason(),
                                denial_procs=pipe.procedures_by_denial_reason(),
-                               gates=[(n, len(i)) for n, i in run_checks(load_rows(STORE) or [])],
+                               gates=[(n, len(i)) for n, i in gates],
                                procedures=pipe.procedure_summary(),
                                utilization=pipe.high_utilizers(),
                                age_bands=pipe.age_band_costs(),

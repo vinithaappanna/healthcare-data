@@ -130,3 +130,28 @@ def test_new_round_writes_utc_and_uses_new_york_batch_date(tmp_path):
     assert mod.main(root=tmp_path, now=stamp) == 0
     log = json.loads((tmp_path / "data" / "round_log.json").read_text())
     assert log == {"last_batch_at": stamp.isoformat(), "batch": "CLM-61211-B01"}
+
+
+def test_daily_report_and_exit_status_use_the_same_check_results(tmp_path, capsys, monkeypatch):
+    mod = load_script()
+    calls = {"gates": 0, "reconciliation": 0}
+
+    def gates(rows):
+        assert len(rows) == mod.BATCH_SIZE
+        calls["gates"] += 1
+        return [("test gate", ["synthetic fixture failure"])]
+
+    def reconcile(_):
+        calls["reconciliation"] += 1
+        return [{"check": "test check", "view": 1, "store": 2, "ok": False}]
+
+    monkeypatch.setattr(mod, "run_checks", gates)
+    monkeypatch.setattr(mod.Pipeline, "reconcile", reconcile)
+    assert mod.main(root=tmp_path) == 1
+    assert calls == {"gates": 1, "reconciliation": 1}
+    out = capsys.readouterr().out
+    assert "QUALITY ISSUE: test gate: synthetic fixture failure" in out
+    assert "QUALITY ISSUE: reconciliation: test check view 1 != store 2" in out
+    md = (tmp_path / "reports" / "claims_report.md").read_text()
+    assert "| test gate | 1 | FAIL |" in md
+    assert "| test check | 1 | 2 | **NO** |" in md
