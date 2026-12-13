@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from healthdata import report
 from healthdata.claims import SERVICE_SPREAD_DAYS, ClaimGenerator, next_batch_index
-from healthdata.pipeline import Pipeline
+from healthdata.pipeline import DuplicateStoredClaim, Pipeline
 from healthdata.quality import load_rows, run_checks
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,15 +68,20 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
         print(f"GUARD: a batch was added {age:.1f} h ago (< {min_hours:g} h); running report-only. "
               "Use --force to add another batch.")
         report_only = True
+    try:
+        existing = pipe.load_store()
+    except DuplicateStoredClaim as exc:
+        print(f"QUALITY ISSUE: {exc}")
+        return 1
     batch_issues = []
     if report_only:
         if not STORE.exists():
             print("no store to report on; run a full round first")
             return 1
-        stats = {"total": len(pipe.load_store())}
+        stats = {"total": len(existing)}
         print(f"report-only: no batch added; store holds {stats['total']}")
     else:
-        batch_no = next_batch_index(pipe.load_store().keys(), day_prefix)
+        batch_no = next_batch_index(existing.keys(), day_prefix)
         batch = ClaimGenerator(day_seed * 1000 + batch_no, batch=batch_no,
                                id_prefix=day_prefix).claims(BATCH_SIZE, service_date=today,
                                                           spread_days=SERVICE_SPREAD_DAYS)

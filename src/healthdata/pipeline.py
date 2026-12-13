@@ -83,6 +83,10 @@ def validate(claim: dict) -> list[str]:
 REDATE_TAG = "2026-11-23"       # data_origin suffix for rows whose service_date was redistributed
 
 
+class DuplicateStoredClaim(ValueError):
+    """The CSV contains more than one stored row for the same exact claim ID."""
+
+
 class Pipeline:
     """Append claims to a CSV store and rebuild aggregates."""
 
@@ -93,7 +97,13 @@ class Pipeline:
         if not self.store_path.exists():
             return {}
         with self.store_path.open(newline="", encoding="utf-8") as fh:
-            return {row["claim_id"]: row for row in csv.DictReader(fh)}
+            store = {}
+            for row in csv.DictReader(fh):
+                cid = row["claim_id"]
+                if cid in store:
+                    raise DuplicateStoredClaim("duplicate claim id in stored CSV; run the gates query for details")
+                store[cid] = row
+            return store
 
     def _write_store(self, store: dict[str, dict]) -> None:
         """Replace the CSV only after its new contents have been written."""

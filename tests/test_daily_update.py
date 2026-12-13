@@ -198,3 +198,20 @@ def test_partial_synthetic_batch_fails_even_if_store_checks_pass(tmp_path, capsy
 
     assert mod.main(root=tmp_path) == 0
     assert "batch B02" in capsys.readouterr().out
+
+
+def test_update_refuses_duplicate_stored_rows_without_rewriting_files(tmp_path, capsys):
+    mod = load_script()
+    assert mod.main(root=tmp_path) == 0
+    data = tmp_path / "data"
+    store = data / "claims.csv"
+    with store.open("ab") as file:
+        file.write(store.read_bytes().splitlines(keepends=True)[1])
+    watched = (store, data / "round_log.json", tmp_path / "reports" / "claims_report.md")
+    before = [p.read_bytes() for p in watched]
+    capsys.readouterr()
+    assert mod.main(root=tmp_path) == 1
+    assert mod.main(root=tmp_path, report_only=True) == 1
+    assert "QUALITY ISSUE: duplicate claim id in stored CSV" in capsys.readouterr().out
+    assert [p.read_bytes() for p in watched] == before
+    assert any("duplicate claim id" in issue for _, issues in mod.run_checks(mod.load_rows(store)) for issue in issues)
