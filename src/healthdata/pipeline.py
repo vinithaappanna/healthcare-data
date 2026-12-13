@@ -83,7 +83,11 @@ def validate(claim: dict) -> list[str]:
 REDATE_TAG = "2026-11-23"       # data_origin suffix for rows whose service_date was redistributed
 
 
-class DuplicateStoredClaim(ValueError):
+class InvalidStoredClaims(ValueError):
+    """The existing CSV has an invalid structure and must not be rewritten."""
+
+
+class DuplicateStoredClaim(InvalidStoredClaims):
     """The CSV contains more than one stored row for the same exact claim ID."""
 
 
@@ -96,14 +100,23 @@ class Pipeline:
     def load_store(self) -> dict[str, dict]:
         if not self.store_path.exists():
             return {}
-        with self.store_path.open(newline="", encoding="utf-8") as fh:
-            store = {}
-            for row in csv.DictReader(fh):
-                cid = row["claim_id"]
-                if cid in store:
-                    raise DuplicateStoredClaim("duplicate claim id in stored CSV; run the gates query for details")
-                store[cid] = row
-            return store
+        try:
+            with self.store_path.open(newline="", encoding="utf-8") as fh:
+                reader = csv.DictReader(fh, strict=True)
+                header = reader.fieldnames or []
+                if len(header) != len(FIELDNAMES) or set(header) != set(FIELDNAMES):
+                    raise InvalidStoredClaims("stored CSV header must contain each claims column exactly once")
+                store = {}
+                for row in reader:
+                    if None in row or None in row.values():
+                        raise InvalidStoredClaims(f"stored CSV row ending at line {reader.line_num} has the wrong number of fields")
+                    cid = row["claim_id"]
+                    if cid in store:
+                        raise DuplicateStoredClaim("duplicate claim id in stored CSV; run the gates query for details")
+                    store[cid] = row
+                return store
+        except (csv.Error, UnicodeError) as exc:
+            raise InvalidStoredClaims("stored CSV could not be parsed as UTF-8 claims data") from exc
 
     def _write_store(self, store: dict[str, dict]) -> None:
         """Replace the CSV only after its new contents have been written."""

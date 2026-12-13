@@ -215,3 +215,26 @@ def test_update_refuses_duplicate_stored_rows_without_rewriting_files(tmp_path, 
     assert "QUALITY ISSUE: duplicate claim id in stored CSV" in capsys.readouterr().out
     assert [p.read_bytes() for p in watched] == before
     assert any("duplicate claim id" in issue for _, issues in mod.run_checks(mod.load_rows(store)) for issue in issues)
+
+
+def test_update_refuses_structurally_invalid_csv_before_writing(tmp_path, capsys):
+    mod = load_script()
+    assert mod.main(root=tmp_path) == 0
+    data = tmp_path / "data"
+    store = data / "claims.csv"
+    valid = store.read_bytes()
+    log = data / "round_log.json"
+    report = tmp_path / "reports" / "claims_report.md"
+    unchanged = log.read_bytes(), report.read_bytes()
+    for broken, message in (
+        (b"", "header must contain"),
+        (valid.replace(b"data_origin\r\n", b"status\r\n", 1), "header must contain"),
+        (valid + b"too,few\r\n", "wrong number of fields"),
+        (valid + b'"unterminated', "could not be parsed"),
+    ):
+        store.write_bytes(broken)
+        assert mod.main(root=tmp_path) == 1
+        assert mod.main(root=tmp_path, report_only=True) == 1
+        assert message in capsys.readouterr().out
+        assert store.read_bytes() == broken
+        assert (log.read_bytes(), report.read_bytes()) == unchanged

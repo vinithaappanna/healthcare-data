@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from healthdata import report
 from healthdata.claims import SERVICE_SPREAD_DAYS, ClaimGenerator, next_batch_index
-from healthdata.pipeline import DuplicateStoredClaim, Pipeline
+from healthdata.pipeline import InvalidStoredClaims, Pipeline
 from healthdata.quality import load_rows, run_checks
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -70,7 +70,7 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
         report_only = True
     try:
         existing = pipe.load_store()
-    except DuplicateStoredClaim as exc:
+    except InvalidStoredClaims as exc:
         print(f"QUALITY ISSUE: {exc}")
         return 1
     batch_issues = []
