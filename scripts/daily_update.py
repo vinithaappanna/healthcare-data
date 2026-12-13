@@ -81,16 +81,20 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
                                id_prefix=day_prefix).claims(BATCH_SIZE, service_date=today,
                                                           spread_days=SERVICE_SPREAD_DAYS)
 
-        stats = pipe.ingest(batch)
+        stats = pipe.ingest(batch, expected_new=BATCH_SIZE)
         if stats["added"] != BATCH_SIZE:
-            batch_issues.append(f"added {stats['added']} of {BATCH_SIZE} claims "
-                                f"({len(stats['rejected'])} rejected, {stats['duplicates']} duplicate ids)")
-        log_path.write_text(json.dumps({"last_batch_at": now.isoformat(timespec="seconds"), "batch": f"{day_prefix}-B{batch_no:02d}"}) + "\n")
-        fixed = pipe.harmonize_members()
-        if fixed:
-            print(f"repaired {fixed} older synthetic rows (member profile / age plausibility)")
-        print(f"ingested {stats['added']} new claims from batch B{batch_no:02d} "
-              f"({len(stats['rejected'])} rejected, {stats['duplicates']} duplicate ids skipped); store holds {stats['total']}")
+            batch_issues.append(f"accepted {stats['accepted']} of {BATCH_SIZE} expected claims "
+                                f"({len(stats['rejected'])} rejected, {stats['duplicates']} duplicate ids); "
+                                "batch not written")
+            print(f"QUALITY ISSUE: batch completeness: {batch_issues[0]}")
+        else:
+            log_path.write_text(json.dumps({"last_batch_at": now.isoformat(timespec="seconds"),
+                                            "batch": f"{day_prefix}-B{batch_no:02d}"}) + "\n")
+            fixed = pipe.harmonize_members()
+            if fixed:
+                print(f"repaired {fixed} older synthetic rows (member profile / age plausibility)")
+            print(f"ingested {stats['added']} new claims from batch B{batch_no:02d} "
+                  f"(0 rejected, 0 duplicate ids skipped); store holds {stats['total']}")
         for rej in stats["rejected"]:
             print(f"REJECTED {rej['claim_id']}: {', '.join(rej['problems'])}")
 
@@ -106,7 +110,8 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
     issues.extend(f"reconciliation: {r['check']} view {r['view']} != store {r['store']}"
                   for r in reconciliation if not r["ok"])
     for issue in issues:
-        print(f"QUALITY ISSUE: {issue}")
+        if not issue.startswith("batch completeness: "):
+            print(f"QUALITY ISSUE: {issue}")
 
     REPORTS.mkdir(exist_ok=True)
     monthly = pipe.monthly_financials()

@@ -183,9 +183,18 @@ def test_partial_synthetic_batch_fails_even_if_store_checks_pass(tmp_path, capsy
         rows[-2] = rows[0].copy()
         return rows
 
-    monkeypatch.setattr(mod.ClaimGenerator, "claims", partial)
-    assert mod.main(root=tmp_path) == 1
-    assert "added 58 of 60 claims (1 rejected, 1 duplicate ids)" in capsys.readouterr().out
+    assert mod.main(root=tmp_path) == 0
+    data = tmp_path / "data"
+    before = {p.name: p.read_bytes() for p in data.iterdir()}
+    capsys.readouterr()
+    with monkeypatch.context() as patch:
+        patch.setattr(mod.ClaimGenerator, "claims", partial)
+        assert mod.main(root=tmp_path) == 1
+    assert {p.name: p.read_bytes() for p in data.iterdir()} == before
+    assert "accepted 58 of 60 expected claims (1 rejected, 1 duplicate ids); batch not written" in capsys.readouterr().out
     md = (tmp_path / "reports" / "claims_report.md").read_text()
     assert "| batch completeness | 1 | FAIL |" in md
     assert "Every view accounts for the whole store" in md
+
+    assert mod.main(root=tmp_path) == 0
+    assert "batch B02" in capsys.readouterr().out

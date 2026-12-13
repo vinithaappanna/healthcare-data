@@ -111,12 +111,15 @@ class Pipeline:
             if temp is not None:
                 temp.unlink(missing_ok=True)
 
-    def ingest(self, claims: list[dict]) -> dict:
+    def ingest(self, claims: list[dict], *, expected_new: int | None = None) -> dict:
         """Validate and append new claims. Returns ingest stats; bad rows are
         rejected with their problems listed; an id already in the store is kept as is
         (first row wins) and counted in `duplicates`; ids with padding spaces or that
-        differ from a known id only in case are rejected."""
+        differ from a known id only in case are rejected. If expected_new is set,
+        any rejection, duplicate or count mismatch prevents the entire write.
+        accepted counts valid new rows; added counts rows actually written."""
         store = self.load_store()
+        original_total = len(store)
         rejected = []
         added = 0
         duplicates = 0
@@ -140,9 +143,15 @@ class Pipeline:
             store[claim["claim_id"]] = {name: claim.get(name, "") for name in FIELDNAMES}
             store[claim["claim_id"]]["data_origin"] = claim.get("data_origin") or "generated"
             added += 1
+        if expected_new is not None and (added != expected_new or rejected or duplicates):
+            return {"added": 0, "accepted": added, "duplicates": duplicates,
+                    "rejected": rejected, "total": original_total}
         if added or not self.store_path.exists():
             self._write_store(store)
-        return {"added": added, "duplicates": duplicates, "rejected": rejected, "total": len(store)}
+        stats = {"added": added, "duplicates": duplicates, "rejected": rejected, "total": len(store)}
+        if expected_new is not None:
+            stats["accepted"] = added
+        return stats
 
     def harmonize_members(self) -> int:
         """Repair older synthetic history in place: one stable plan_type and

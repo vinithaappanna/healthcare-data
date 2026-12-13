@@ -98,7 +98,7 @@ python scripts/query.py zerodiscount       # non-denied claims with allowed = bi
 python -m pytest                    # offline test suite
 ```
 
-The update uses the New York calendar date for batch IDs and stores the last batch ingest timestamp with a UTC offset. The repeat guard measures elapsed time; it reads older offset-free log timestamps as New York time.
+The update uses the New York calendar date for batch IDs and stores the last batch ingest timestamp with a UTC offset. If the generated batch is incomplete, the update fails without writing any of that batch or advancing the batch log. The repeat guard measures elapsed time; it reads older offset-free log timestamps as New York time.
 
 
 The latest generated report lives at
