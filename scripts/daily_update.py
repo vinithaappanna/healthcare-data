@@ -103,7 +103,11 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
         for rej in stats["rejected"]:
             print(f"REJECTED {rej['claim_id']}: {', '.join(rej['problems'])}")
 
-    rows = load_rows(STORE)
+    try:
+        rows = load_rows(STORE)
+    except InvalidStoredClaims as exc:
+        print(f"QUALITY ISSUE: {exc}")
+        return 1
     if rows is None:
         print(f"QUALITY ISSUE: store not found: {STORE}")
         return 1

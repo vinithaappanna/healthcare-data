@@ -150,7 +150,13 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     if args.cmd == "gates":
         from .quality import load_rows, run_checks
 
-        rows = load_rows(pipe.store_path)
+        from .pipeline import InvalidStoredClaims
+
+        try:
+            rows = load_rows(pipe.store_path)
+        except InvalidStoredClaims as exc:
+            print(json.dumps({"error": str(exc)}))
+            return 2
         if rows is None:
             print(json.dumps({"error": f"store not found: {pipe.store_path}"}))
             return 2

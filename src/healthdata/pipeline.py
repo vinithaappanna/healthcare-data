@@ -91,6 +91,24 @@ class DuplicateStoredClaim(InvalidStoredClaims):
     """The CSV contains more than one stored row for the same exact claim ID."""
 
 
+def read_stored_rows(path: Path) -> list[dict]:
+    """Read structurally valid claims rows without dropping duplicate IDs."""
+    try:
+        with path.open(newline="", encoding="utf-8") as fh:
+            reader = csv.DictReader(fh, strict=True)
+            header = reader.fieldnames or []
+            if len(header) != len(FIELDNAMES) or set(header) != set(FIELDNAMES):
+                raise InvalidStoredClaims("stored CSV header must contain each claims column exactly once")
+            rows = []
+            for row in reader:
+                if None in row or None in row.values():
+                    raise InvalidStoredClaims(f"stored CSV row ending at line {reader.line_num} has the wrong number of fields")
+                rows.append(row)
+            return rows
+    except (csv.Error, UnicodeError) as exc:
+        raise InvalidStoredClaims("stored CSV could not be parsed as UTF-8 claims data") from exc
+
+
 class Pipeline:
     """Append claims to a CSV store and rebuild aggregates."""
 
@@ -100,23 +118,13 @@ class Pipeline:
     def load_store(self) -> dict[str, dict]:
         if not self.store_path.exists():
             return {}
-        try:
-            with self.store_path.open(newline="", encoding="utf-8") as fh:
-                reader = csv.DictReader(fh, strict=True)
-                header = reader.fieldnames or []
-                if len(header) != len(FIELDNAMES) or set(header) != set(FIELDNAMES):
-                    raise InvalidStoredClaims("stored CSV header must contain each claims column exactly once")
-                store = {}
-                for row in reader:
-                    if None in row or None in row.values():
-                        raise InvalidStoredClaims(f"stored CSV row ending at line {reader.line_num} has the wrong number of fields")
-                    cid = row["claim_id"]
-                    if cid in store:
-                        raise DuplicateStoredClaim("duplicate claim id in stored CSV; run the gates query for details")
-                    store[cid] = row
-                return store
-        except (csv.Error, UnicodeError) as exc:
-            raise InvalidStoredClaims("stored CSV could not be parsed as UTF-8 claims data") from exc
+        store = {}
+        for row in read_stored_rows(self.store_path):
+            cid = row["claim_id"]
+            if cid in store:
+                raise DuplicateStoredClaim("duplicate claim id in stored CSV; run the gates query for details")
+            store[cid] = row
+        return store
 
     def _write_store(self, store: dict[str, dict]) -> None:
         """Replace the CSV only after its new contents have been written."""

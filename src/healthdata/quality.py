@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 
 from .claims import AGE_BANDS, PLAN_TYPES, PROCEDURES, DIAGNOSES
+from .pipeline import InvalidStoredClaims, read_stored_rows
 
 _RANGES = {code: rng for code, _d, rng in PROCEDURES}
 _DX = {code for code, _d in DIAGNOSES}
@@ -286,13 +287,10 @@ CHECKS = [
 
 
 def load_rows(store_path) -> list[dict] | None:
-    import csv
-
-    path = Path(store_path)
-    if not path.exists():
+    try:
+        return read_stored_rows(Path(store_path))
+    except FileNotFoundError:
         return None
-    with path.open(newline="", encoding="utf-8") as fh:
-        return list(csv.DictReader(fh))
 
 
 def run_checks(rows: list[dict]) -> list[tuple[str, list[str]]]:
@@ -309,7 +307,10 @@ def run_checks(rows: list[dict]) -> list[tuple[str, list[str]]]:
 
 def run_all(store_path) -> list[str]:
     """Run every check against the claims CSV. Returns all issues found."""
-    rows = load_rows(store_path)
+    try:
+        rows = load_rows(store_path)
+    except InvalidStoredClaims as exc:
+        return [str(exc)]
     if rows is None:
         return [f"store not found: {store_path}"]
     return [issue for _name, issues in run_checks(rows) for issue in issues]

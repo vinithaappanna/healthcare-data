@@ -1014,3 +1014,18 @@ def test_costproc_dollar_weighted_values_min_claims_and_denied_excluded(tmp_path
     assert (b["procedure_code"], b["member_cost_share"], b["network_discount"]) == ("93000", 0.0, 0.0)
     assert cli.main(["costproc"], store=path) == 0
     assert "Benefit design is not modeled" in capsys.readouterr().out
+
+
+def test_gates_and_run_all_reject_empty_file_but_accept_header_only(tmp_path, capsys):
+    from healthdata.pipeline import FIELDNAMES
+    from healthdata.quality import run_all
+
+    path = tmp_path / "claims.csv"
+    path.write_text("")
+    assert cli.main(["gates"], store=path) == 2
+    error = json.loads(capsys.readouterr().out)["error"]
+    assert "stored CSV header" in error
+    assert run_all(path) == [error]
+    path.write_text(",".join(FIELDNAMES) + "\n")
+    assert cli.main(["gates"], store=path) == 0
+    assert run_all(path) == []
