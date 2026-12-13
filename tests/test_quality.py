@@ -320,3 +320,19 @@ def test_status_payment_consistency_flags_reason_on_paid_and_unpaid_non_denied()
     issues = check_status_payment_consistency(rows)
     assert sorted(i.split(":")[0] for i in issues) == ["C", "D", "E"]
     assert check_status_payment_consistency([]) == []
+
+
+def test_denial_gate_keeps_findings_when_another_row_has_bad_amounts():
+    from healthdata.quality import run_checks
+
+    rows = [
+        {"claim_id": "BAD", "status": "denied", "billed_amount": "100", "allowed_amount": "80",
+         "paid_amount": "invalid", "denial_reason": " "},
+        {"claim_id": "NAN", "status": "denied", "billed_amount": "100", "allowed_amount": "80",
+         "paid_amount": "nan", "denial_reason": "duplicate claim"},
+        {"claim_id": "PAID", "status": "denied", "billed_amount": "100", "allowed_amount": "80",
+         "paid_amount": "10", "denial_reason": "duplicate claim"},
+    ]
+    gates = dict(run_checks(rows))
+    assert gates["denial reasons"] == ["BAD: denied without a reason", "PAID: denied claim has a payment"]
+    assert gates["amount consistency"] == ["BAD: non-numeric amounts", "NAN: non-finite amounts"]

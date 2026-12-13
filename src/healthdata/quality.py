@@ -36,11 +36,18 @@ def check_amount_consistency(rows: list[dict]) -> list[str]:
 
 
 def check_denial_reasons(rows: list[dict]) -> list[str]:
+    """Check each denial without letting a bad amount hide later findings."""
     issues = []
     for row in rows:
-        if row["status"] == "denied" and not row.get("denial_reason"):
+        if row["status"] != "denied":
+            continue
+        if not (row.get("denial_reason") or "").strip():
             issues.append(f"{row['claim_id']}: denied without a reason")
-        if row["status"] == "denied" and float(row["paid_amount"] or 0) != 0.0:
+        try:
+            paid = float(row["paid_amount"] or 0)
+        except (TypeError, ValueError):
+            continue  # the amount consistency gate reports this row
+        if math.isfinite(paid) and paid != 0.0:
             issues.append(f"{row['claim_id']}: denied claim has a payment")
     return issues
 
