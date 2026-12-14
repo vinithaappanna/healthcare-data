@@ -336,3 +336,18 @@ def test_denial_gate_keeps_findings_when_another_row_has_bad_amounts():
     gates = dict(run_checks(rows))
     assert gates["denial reasons"] == ["BAD: denied without a reason", "PAID: denied claim has a payment"]
     assert gates["amount consistency"] == ["BAD: non-numeric amounts", "NAN: non-finite amounts"]
+
+
+def test_service_date_gate_and_ingest_require_calendar_date_format():
+    import datetime as dt
+    from healthdata.pipeline import validate
+    from healthdata.quality import check_service_dates
+
+    rows = [{"claim_id": cid, "service_date": date} for cid, date in
+            [("compact", "20261213"), ("week", "2026-W50-7"),
+             ("invalid", "2026-02-30"), ("valid", "2026-12-13")]]
+    issues = check_service_dates(rows, today=dt.date(2026, 12, 14))
+    assert [issue.split(":")[0] for issue in issues] == ["compact", "week", "invalid"]
+    for row in rows:
+        result = validate(dict(row, member_id="M1", billed_amount=100, status="paid", allowed_amount=80, paid_amount=60))
+        assert bool(result) == (row["claim_id"] != "valid")

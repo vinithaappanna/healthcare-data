@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 
 from .claims import AGE_BANDS, PLAN_TYPES, PROCEDURES, DIAGNOSES
-from .pipeline import InvalidStoredClaims, read_stored_rows
+from .pipeline import InvalidStoredClaims, parse_service_date, read_stored_rows
 
 _RANGES = {code: rng for code, _d, rng in PROCEDURES}
 _DX = {code for code, _d in DIAGNOSES}
@@ -88,14 +88,14 @@ def check_known_diagnosis(rows: list[dict]) -> list[str]:
 
 def check_service_dates(rows: list[dict], today: dt.date | None = None,
                         max_age_days: int = 730) -> list[str]:
-    """Service dates must parse as ISO dates, not be in the future, and not be
+    """Service dates must use YYYY-MM-DD, not be in the future, and not be
     older than `max_age_days` (a stale date usually means a bad extract)."""
     today = today or dt.date.today()
     issues = []
     for r in rows:
         raw = r.get("service_date") or ""
         try:
-            day = dt.date.fromisoformat(raw)
+            day = parse_service_date(raw)
         except ValueError:
             issues.append(f"{r['claim_id']}: unparseable service_date {raw!r}")
             continue

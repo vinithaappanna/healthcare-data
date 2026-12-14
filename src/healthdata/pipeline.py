@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 
 import csv
+import datetime as dt
 from collections import Counter
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -21,6 +22,15 @@ FIELDNAMES = ["claim_id", "member_id", "plan_type", "age_band", "service_date",
 
 REQUIRED = ["claim_id", "member_id", "service_date", "billed_amount", "status"]
 VALID_STATUSES = {"paid", "denied", "adjusted"}
+
+
+def parse_service_date(value) -> dt.date:
+    """Require the YYYY-MM-DD form used by the service-month aggregates."""
+    text = str(value)
+    day = dt.date.fromisoformat(text)
+    if day.isoformat() != text:
+        raise ValueError("service date must use YYYY-MM-DD")
+    return day
 
 
 def validate(claim: dict) -> list[str]:
@@ -60,9 +70,8 @@ def validate(claim: dict) -> list[str]:
     except (TypeError, ValueError):
         pass        # already reported as not numeric
     if claim.get("service_date"):
-        import datetime as _dt
         try:
-            _dt.date.fromisoformat(str(claim["service_date"]))
+            parse_service_date(claim["service_date"])
         except ValueError:
             problems.append(f"unparseable service_date {claim['service_date']!r}")
     if claim.get("plan_type") and claim["plan_type"] not in PLAN_TYPES:
