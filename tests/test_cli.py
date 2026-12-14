@@ -232,7 +232,7 @@ def test_age_band_denial_independence_detects_dependence_and_renders(tmp_path):
 
 def test_stats_command_bundles_percentiles_and_both_independence_tests(tmp_path, capsys):
     path = tmp_path / "s.csv"
-    Pipeline(path).ingest([make_valid(f"CLM-{i}", billed_amount=float(i), allowed_amount=float(i) / 2, paid_amount=float(i) / 4, plan_type="PPO" if i % 2 else "EPO",
+    Pipeline(path).ingest([make_valid(f"CLM-{i}", billed_amount=float(i), allowed_amount=float(i) / 2, paid_amount=0 if i % 5 == 0 else float(i) / 4, plan_type="PPO" if i % 2 else "EPO",
                                       age_band="30-44" if i % 3 else "45-59", status="denied" if i % 5 == 0 else "paid",
                                       denial_reason="duplicate claim" if i % 5 == 0 else "")
                            for i in range(1, 61)])
@@ -255,7 +255,8 @@ def test_costshare_command_has_plan_and_age_views_and_note(tmp_path, capsys):
 def _conc_store(tmp_path, paids):
     path = tmp_path / f"k{len(list(tmp_path.glob('k*.csv')))}.csv"
     Pipeline(path).ingest([make_valid(f"CLM-{i}", member_id=f"MBR-{i:04d}", billed_amount=1000,
-                                      allowed_amount=900, paid_amount=p) for i, p in enumerate(paids)])
+                                      allowed_amount=900, paid_amount=p, status="paid" if p else "denied",
+                                      denial_reason="" if p else "timely filing exceeded") for i, p in enumerate(paids)])
     return Pipeline(path)
 
 
@@ -641,7 +642,8 @@ def test_stop_loss_view_counts_only_dollars_above_attachment(tmp_path):
     rows = []
     for m, amounts in (("MBR-0001", [600, 700]), ("MBR-0002", [400]), ("MBR-0003", [3000]), ("MBR-0004", [0])):
         for i, a in enumerate(amounts):
-            rows.append(make_valid(f"CLM-{m[-1]}{i:05d}", member_id=m, billed_amount=a + 50, allowed_amount=a + 10, paid_amount=a))
+            rows.append(make_valid(f"CLM-{m[-1]}{i:05d}", member_id=m, billed_amount=a + 50, allowed_amount=a + 10, paid_amount=a, status="paid" if a else "denied",
+                                   denial_reason="" if a else "timely filing exceeded"))
     pipe.ingest(rows)
     out = pipe.stop_loss_view(1000, min_members=2)
     assert out["members"] == 4 and out["members_above"] == 2           # MBR-0001 1300, MBR-0003 3000

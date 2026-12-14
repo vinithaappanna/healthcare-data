@@ -1029,7 +1029,8 @@ def test_validate_rejects_non_finite_amounts_in_every_money_field():
         assert "paid_amount not finite" in validate(make_valid(paid_amount=bad)), bad
     assert "paid_amount not numeric" in validate(make_valid(paid_amount="abc"))
     assert "negative paid_amount" in validate(make_valid(paid_amount=-1))
-    assert validate(make_valid(allowed_amount="", paid_amount="")) == []     # blanks still mean zero, as in the gates
+    assert validate(make_valid(allowed_amount="", paid_amount="", status="denied",
+                               denial_reason="timely filing exceeded")) == []  # blank amounts still mean zero
 
 
 def test_amount_gate_flags_non_finite_amounts_instead_of_passing_them():
@@ -1442,3 +1443,19 @@ def test_partial_csv_write_leaves_original_store_and_removes_temp_file(tmp_path,
     assert store.read_bytes() == before and set(tmp_path.iterdir()) == {store}
     assert pipe.ingest([make_valid("CLM-B")])["total"] == 2
     assert set(pipe.load_store()) == {"CLM-A", "CLM-B"}
+
+
+def test_ingest_rejects_payment_and_denial_reason_mismatches(tmp_path):
+    pipe = Pipeline(tmp_path / "claims.csv")
+    stats = pipe.ingest([
+        make_valid("CLM-DPAY", status="denied", paid_amount=10, denial_reason="timely filing exceeded"),
+        make_valid("CLM-NOPAY", status="adjusted", paid_amount=0),
+        make_valid("CLM-BLANK", status="denied", paid_amount=0, denial_reason=" "),
+        make_valid("CLM-OK", status="denied", paid_amount=0, denial_reason="timely filing exceeded"),
+    ])
+    assert {r["claim_id"]: r["problems"] for r in stats["rejected"]} == {
+        "CLM-DPAY": ["denied claim has a payment"],
+        "CLM-NOPAY": ["adjusted claim has no payment"],
+        "CLM-BLANK": ["denied without denial_reason"],
+    }
+    assert set(pipe.load_store()) == {"CLM-OK"}

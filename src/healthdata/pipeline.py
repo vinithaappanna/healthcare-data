@@ -73,10 +73,22 @@ def validate(claim: dict) -> list[str]:
         problems.append("blank member_id")
     if claim.get("status") and claim["status"] not in VALID_STATUSES:
         problems.append(f"unknown status {claim['status']!r}")
-    if claim.get("status") == "denied" and not claim.get("denial_reason"):
+    status = claim.get("status")
+    reason = claim.get("denial_reason")
+    if status == "denied" and (not isinstance(reason, str) or not reason.strip()):
         problems.append("denied without denial_reason")
-    if claim.get("status") in ("paid", "adjusted") and claim.get("denial_reason"):
-        problems.append(f"denial_reason on a {claim['status']} claim")
+    if status in ("paid", "adjusted") and reason:
+        problems.append(f"denial_reason on a {status} claim")
+    try:
+        paid = float(claim.get("paid_amount") or 0)
+    except (TypeError, ValueError):
+        pass  # reported by amount validation above
+    else:
+        if math.isfinite(paid) and paid >= 0:
+            if status == "denied" and paid != 0:
+                problems.append("denied claim has a payment")
+            elif status in ("paid", "adjusted") and paid == 0:
+                problems.append(f"{status} claim has no payment")
     return problems
 
 
