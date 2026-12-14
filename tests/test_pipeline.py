@@ -1459,3 +1459,23 @@ def test_ingest_rejects_payment_and_denial_reason_mismatches(tmp_path):
         "CLM-BLANK": ["denied without denial_reason"],
     }
     assert set(pipe.load_store()) == {"CLM-OK"}
+
+
+
+def test_ingest_refuses_case_collisions_already_in_store_and_rejects_nontext_ids(tmp_path):
+    import csv
+    import pytest
+    from healthdata.pipeline import DuplicateStoredClaim, FIELDNAMES
+
+    path = tmp_path / "claims.csv"
+    pipe = Pipeline(path)
+    assert pipe.ingest([make_valid(123)])["rejected"][0]["problems"] == ["claim_id must be text"]
+    pipe.ingest([make_valid("CLM-A")])
+    duplicate = next(iter(pipe.load_store().values())).copy()
+    duplicate["claim_id"] = " clm-a "
+    with path.open("a", newline="", encoding="utf-8") as fh:
+        csv.DictWriter(fh, fieldnames=FIELDNAMES).writerow(duplicate)
+    before = path.read_bytes()
+    with pytest.raises(DuplicateStoredClaim):
+        pipe.ingest([make_valid("CLM-B")])
+    assert path.read_bytes() == before

@@ -39,6 +39,8 @@ def validate(claim: dict) -> list[str]:
     for field in REQUIRED:
         if not claim.get(field):
             problems.append(f"missing {field}")
+    if claim.get("claim_id") and not isinstance(claim["claim_id"], str):
+        problems.append("claim_id must be text")
     import math
     try:
         billed = float(claim.get("billed_amount", 0))
@@ -109,7 +111,7 @@ class InvalidStoredClaims(ValueError):
 
 
 class DuplicateStoredClaim(InvalidStoredClaims):
-    """The CSV contains more than one stored row for the same exact claim ID."""
+    """The CSV contains more than one stored row for the same claim ID ignoring case and padding."""
 
 
 def read_stored_rows(path: Path) -> list[dict]:
@@ -140,10 +142,13 @@ class Pipeline:
         if not self.store_path.exists():
             return {}
         store = {}
+        normalized = set()
         for row in read_stored_rows(self.store_path):
             cid = row["claim_id"]
-            if cid in store:
+            key = cid.strip().upper()
+            if key in normalized:
                 raise DuplicateStoredClaim("duplicate claim id in stored CSV; run the gates query for details")
+            normalized.add(key)
             store[cid] = row
         return store
 
