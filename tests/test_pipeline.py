@@ -483,7 +483,7 @@ def test_reconcile_passes_on_clean_store_and_catches_dropped_rows(tmp_path):
     pipe = Pipeline(tmp_path / "r.csv")
     pipe.ingest(ClaimGenerator(seed=33).claims(250))
     out = pipe.reconcile()
-    assert len(out) == 9 and all(r["ok"] for r in out)
+    assert len(out) == 11 and all(r["ok"] for r in out)
     # a blank plan_type silently drops the row from the plan views: reconcile must say so
     store = pipe.load_store()
     victim = next(iter(store.values()))
@@ -1479,3 +1479,19 @@ def test_ingest_refuses_case_collisions_already_in_store_and_rejects_nontext_ids
     with pytest.raises(DuplicateStoredClaim):
         pipe.ingest([make_valid("CLM-B")])
     assert path.read_bytes() == before
+
+
+def test_reconcile_flags_monthly_billed_and_allowed_mismatches(tmp_path, monkeypatch):
+    pipe = Pipeline(tmp_path / "claims.csv")
+    assert pipe.ingest([
+        make_valid("CLM-A", service_date="2026-10-02", billed_amount=110.23, allowed_amount=82.14),
+        make_valid("CLM-B", service_date="2026-11-02", billed_amount=120.12, allowed_amount=95.08),
+    ])["added"] == 2
+    monthly = pipe.monthly_financials()
+    monthly[0]["billed"] += 0.01
+    monthly[1]["allowed"] -= 0.01
+    monkeypatch.setattr(pipe, "monthly_financials", lambda: monthly)
+    result = {row["check"]: row for row in pipe.reconcile()}
+    assert result["billed $: monthly view"] == {"check": "billed $: monthly view", "view": 230.36, "store": 230.35, "ok": False}
+    assert result["allowed $: monthly view"] == {"check": "allowed $: monthly view", "view": 177.21, "store": 177.22, "ok": False}
+    assert result["paid $: monthly view"]["ok"] and result["claims: monthly view"]["ok"]

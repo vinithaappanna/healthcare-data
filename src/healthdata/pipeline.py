@@ -326,13 +326,15 @@ class Pipeline:
     def reconcile(self) -> list[dict]:
         """Cross-check that each aggregate view accounts for the whole store:
         claim counts (monthly, plan mix, plan performance, age bands, per-member
-        plans, procedure rows) and paid dollars (monthly vs age bands vs raw
-        store). Returns one row per check with the two compared values and ok.
+        plans), billed/allowed/paid dollars in the monthly view, paid dollars
+        in the age-band view, and denial counts against the raw store. Returns one row per check with the two compared values and ok.
         Money compares to the cent (age bands within their own rounding). Views that drop rows silently (a blank
         plan, an unknown month) show up here as a mismatch."""
         store = self.load_store()
         n = len(store)
-        paid = round(sum(float(r["paid_amount"] or 0) for r in store.values()), 2)
+        dollars = {field: round(math.fsum(float(r[f"{field}_amount"] or 0)
+                                          for r in store.values()), 2)
+                   for field in ("billed", "allowed", "paid")}
         monthly = self.monthly_financials()
         bands = self.age_band_costs()
         denied = sum(r["status"] == "denied" for r in store.values())
@@ -342,9 +344,10 @@ class Pipeline:
             ("claims: plan performance", sum(p["claims"] for p in self.plan_performance()), n),
             ("claims: age bands", sum(b["claims"] for b in bands), n),
             ("claims: cost per member", sum(p["claims"] for p in self.plan_per_member()), n),
-            ("paid $: monthly view", round(sum(m["paid"] for m in monthly), 2), paid),
+            *((f"{field} $: monthly view", round(math.fsum(m[field] for m in monthly), 2), total)
+              for field, total in dollars.items()),
             # age bands store a per-claim average rounded to cents, so allow that rounding
-            ("paid $: age bands", round(sum(b["avg_paid"] * b["claims"] for b in bands), 2), paid,
+            ("paid $: age bands", round(sum(b["avg_paid"] * b["claims"] for b in bands), 2), dollars["paid"],
              0.005 * n + 0.01),
             ("denied claims: monthly view", sum(m["denied"] for m in monthly), denied),
             ("denied claims: reasons", sum(c for _r, c in self.denial_reasons()), denied),
