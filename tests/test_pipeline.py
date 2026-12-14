@@ -1495,3 +1495,15 @@ def test_reconcile_flags_monthly_billed_and_allowed_mismatches(tmp_path, monkeyp
     assert result["billed $: monthly view"] == {"check": "billed $: monthly view", "view": 230.36, "store": 230.35, "ok": False}
     assert result["allowed $: monthly view"] == {"check": "allowed $: monthly view", "view": 177.21, "store": 177.22, "ok": False}
     assert result["paid $: monthly view"]["ok"] and result["claims: monthly view"]["ok"]
+
+
+def test_age_band_reconciliation_uses_total_not_rounded_average(tmp_path, monkeypatch):
+    pipe = Pipeline(tmp_path / 'claims.csv')
+    assert pipe.ingest([make_valid(f'CLM-{i}', paid_amount=paid)
+                        for i, paid in enumerate((60.00, 60.00, 60.01))])["added"] == 3
+    band, = pipe.age_band_costs()
+    assert band["avg_paid"] == 60.00 and band["total_paid"] == 180.01
+    get_check = lambda: next(r for r in pipe.reconcile() if r["check"] == "paid $: age bands")
+    assert get_check()["ok"]
+    monkeypatch.setattr(pipe, "age_band_costs", lambda: [dict(band, total_paid=180.00)])
+    assert not get_check()["ok"]

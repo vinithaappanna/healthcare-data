@@ -328,7 +328,7 @@ class Pipeline:
         claim counts (monthly, plan mix, plan performance, age bands, per-member
         plans), billed/allowed/paid dollars in the monthly view, paid dollars
         in the age-band view, and denial counts against the raw store. Returns one row per check with the two compared values and ok.
-        Money compares to the cent (age bands within their own rounding). Views that drop rows silently (a blank
+        Money compares to the cent. Views that drop rows silently (a blank
         plan, an unknown month) show up here as a mismatch."""
         store = self.load_store()
         n = len(store)
@@ -346,9 +346,7 @@ class Pipeline:
             ("claims: cost per member", sum(p["claims"] for p in self.plan_per_member()), n),
             *((f"{field} $: monthly view", round(math.fsum(m[field] for m in monthly), 2), total)
               for field, total in dollars.items()),
-            # age bands store a per-claim average rounded to cents, so allow that rounding
-            ("paid $: age bands", round(sum(b["avg_paid"] * b["claims"] for b in bands), 2), dollars["paid"],
-             0.005 * n + 0.01),
+            ("paid $: age bands", round(math.fsum(b["total_paid"] for b in bands), 2), dollars["paid"]),
             ("denied claims: monthly view", sum(m["denied"] for m in monthly), denied),
             ("denied claims: reasons", sum(c for _r, c in self.denial_reasons()), denied),
         ]
@@ -1929,7 +1927,7 @@ class Pipeline:
                 "origin_mixed": mix["mixed"]}
 
     def age_band_costs(self) -> list[dict]:
-        """Claims, average paid per claim and denial rate by age band, in
+        """Claims, total paid, average paid per claim and denial rate by age band, in
         natural age order. Illustrative synthetic metrics."""
         from .claims import AGE_BANDS
         store = self.load_store()
@@ -1942,6 +1940,7 @@ class Pipeline:
             b["denied"] += row["status"] == "denied"
         order = {band: i for i, band in enumerate(AGE_BANDS)}
         return [{"age_band": name, "claims": b["claims"],
+                 "total_paid": round(b["paid"], 2),
                  "avg_paid": round(b["paid"] / b["claims"], 2),
                  "denial_rate": round(b["denied"] / b["claims"], 4)}
                 for name, b in sorted(bands.items(), key=lambda kv: (order.get(kv[0], 99), kv[0]))]
