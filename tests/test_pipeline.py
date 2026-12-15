@@ -483,7 +483,7 @@ def test_reconcile_passes_on_clean_store_and_catches_dropped_rows(tmp_path):
     pipe = Pipeline(tmp_path / "r.csv")
     pipe.ingest(ClaimGenerator(seed=33).claims(250))
     out = pipe.reconcile()
-    assert len(out) == 16 and all(r["ok"] for r in out)
+    assert len(out) == 19 and all(r["ok"] for r in out)
     # a blank plan_type silently drops the row from the plan views: reconcile must say so
     store = pipe.load_store()
     victim = next(iter(store.values()))
@@ -1538,3 +1538,17 @@ def test_reconcile_checks_waterfall_components_against_raw_store(tmp_path, monke
     checks = {r["check"]: r for r in pipe.reconcile()}
     assert not checks["billed $: waterfall components"]["ok"]
     assert checks["paid $: waterfall"]["ok"]
+
+
+def test_reconcile_flags_payment_shift_between_statuses(tmp_path, monkeypatch):
+    pipe = Pipeline(tmp_path / "claims.csv")
+    assert pipe.ingest([make_valid("CLM-P"), make_valid("CLM-A", status="adjusted")])["added"] == 2
+    rows = pipe.status_breakdown()
+    rows[0]["paid"] += 0.01
+    rows[1]["paid"] -= 0.01
+    monkeypatch.setattr(pipe, "status_breakdown", lambda: rows)
+    checks = {row["check"]: row for row in pipe.reconcile()}
+    assert not checks["paid $ by status: paid"]["ok"]
+    assert not checks["paid $ by status: adjusted"]["ok"]
+    assert checks["paid $ by status: denied"]["ok"]
+    assert checks["claims by status: paid"]["ok"] and checks["paid $: monthly view"]["ok"]
