@@ -11,6 +11,7 @@ import math
 import csv
 import datetime as dt
 from collections import Counter
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -31,6 +32,19 @@ def parse_service_date(value) -> dt.date:
     if day.isoformat() != text:
         raise ValueError("service date must use YYYY-MM-DD")
     return day
+
+
+
+def has_fractional_cent(value) -> bool:
+    """Identify sub-cent amounts from the input digits, without rounding them away."""
+    try:
+        decimal = Decimal(str(value))
+    except InvalidOperation:
+        return False  # non-numeric inputs are reported separately
+    if not decimal.is_finite() or not decimal:
+        return False  # non-finite inputs are also reported separately
+    _, digits, exponent = decimal.as_tuple()
+    return exponent < -2 and any(digits[exponent + 2:])
 
 
 def validate(claim: dict) -> list[str]:
@@ -60,14 +74,17 @@ def validate(claim: dict) -> list[str]:
             problems.append(f"{field} not finite")
         elif v < 0:
             problems.append(f"negative {field}")
+    for field in ("billed_amount", "allowed_amount", "paid_amount"):
+        if has_fractional_cent(claim.get(field)):
+            problems.append(f"{field} has a fractional cent")
     # Same rules the quality gates enforce, applied at the door so a bad row is rejected with a reason
     # instead of entering the store and failing the gates afterwards.
     try:
         billed_f, allowed_f, paid_f = (float(claim.get(f) or 0) for f in ("billed_amount", "allowed_amount", "paid_amount"))
         if all(math.isfinite(x) for x in (billed_f, allowed_f, paid_f)):
-            if paid_f > allowed_f + 0.01:
+            if paid_f > allowed_f:
                 problems.append(f"paid_amount {paid_f} exceeds allowed_amount {allowed_f}")
-            if allowed_f > billed_f + 0.01:
+            if allowed_f > billed_f:
                 problems.append(f"allowed_amount {allowed_f} exceeds billed_amount {billed_f}")
     except (TypeError, ValueError):
         pass        # already reported as not numeric

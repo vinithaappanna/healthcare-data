@@ -1076,7 +1076,7 @@ def test_ingest_rejects_at_the_door_what_the_quality_gates_would_flag(tmp_path):
     pipe = Pipeline(tmp_path / "c.csv")
     bad = {"CLM-1": dict(paid_amount=90), "CLM-2": dict(allowed_amount=150), "CLM-3": dict(service_date="2026-13-45"),
            "CLM-4": dict(denial_reason="duplicate claim")}
-    out = pipe.ingest([make_valid(k, **v) for k, v in bad.items()] + [make_valid("CLM-5"), make_valid("CLM-6", paid_amount=80.005)])
+    out = pipe.ingest([make_valid(k, **v) for k, v in bad.items()] + [make_valid("CLM-5"), make_valid("CLM-6", paid_amount=80.00)])
     assert out["added"] == 2 and sorted(pipe.load_store()) == ["CLM-5", "CLM-6"]
     reasons = {r["claim_id"]: r["problems"][0] for r in out["rejected"]}
     assert "exceeds allowed_amount" in reasons["CLM-1"] and "exceeds billed_amount" in reasons["CLM-2"]
@@ -1552,3 +1552,19 @@ def test_reconcile_flags_payment_shift_between_statuses(tmp_path, monkeypatch):
     assert not checks["paid $ by status: adjusted"]["ok"]
     assert checks["paid $ by status: denied"]["ok"]
     assert checks["claims by status: paid"]["ok"] and checks["paid $: monthly view"]["ok"]
+
+
+def test_ingest_rejects_fractional_cents_and_single_cent_amount_reversals(tmp_path):
+    pipe = Pipeline(tmp_path / 'claims.csv')
+    result = pipe.ingest([
+        make_valid('CLM-OK', billed_amount='1.00E2', allowed_amount='80.000', paid_amount='6E1'),
+        make_valid('CLM-FRACTION', paid_amount='59.999999999999999999'),
+        make_valid('CLM-OVERPAID', paid_amount='80.01'),
+        make_valid('CLM-OVERALLOWED', allowed_amount='100.01'),
+    ])
+    assert result['added'] == 1
+    assert set(pipe.load_store()) == {'CLM-OK'}
+    reasons = {r['claim_id']: ' '.join(r['problems']) for r in result['rejected']}
+    assert 'paid_amount has a fractional cent' in reasons['CLM-FRACTION']
+    assert 'exceeds allowed_amount' in reasons['CLM-OVERPAID']
+    assert 'exceeds billed_amount' in reasons['CLM-OVERALLOWED']

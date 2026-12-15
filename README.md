@@ -132,7 +132,7 @@ age plausibility rule is a tiny illustrative filter, not clinical realism.
 
 All synthetic, from `healthdata.claims.ClaimGenerator` with a fixed seed per
 run. Amounts follow simple rules (paid <= allowed <= billed; denied claims pay
-nothing) so the marts and quality checks have realistic invariants to enforce.
+nothing) so the marts and quality checks have realistic invariants to enforce. Ingest and store checks reject fractional cents and flag any amount-order reversal, even by one cent.
 The procedure/diagnosis codes, plan types, denial reasons and payment rules are
 illustrative teaching examples - they are not authoritative coding, coverage
 or adjudication logic, and nothing here is medical, financial or insurance

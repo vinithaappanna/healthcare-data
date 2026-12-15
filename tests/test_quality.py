@@ -351,3 +351,17 @@ def test_service_date_gate_and_ingest_require_calendar_date_format():
     for row in rows:
         result = validate(dict(row, member_id="M1", billed_amount=100, status="paid", allowed_amount=80, paid_amount=60))
         assert bool(result) == (row["claim_id"] != "valid")
+
+
+def test_store_amount_gate_rejects_fractional_cents_and_one_cent_reversals():
+    rows = [
+        {'claim_id': 'ok', 'billed_amount': '100.000', 'allowed_amount': '8E1', 'paid_amount': '80.00000'},
+        {'claim_id': 'fraction', 'billed_amount': '100', 'allowed_amount': '80.001', 'paid_amount': '60'},
+        {'claim_id': 'overpaid', 'billed_amount': '100', 'allowed_amount': '80', 'paid_amount': '80.01'},
+        {'claim_id': 'overallowed', 'billed_amount': '100', 'allowed_amount': '100.01', 'paid_amount': '60'},
+    ]
+    issues = check_amount_consistency(rows)
+    assert len(issues) == 3
+    assert issues[0] == 'fraction: allowed_amount has a fractional cent'
+    assert issues[1].startswith('overpaid: paid') and 'exceeds allowed' in issues[1]
+    assert issues[2].startswith('overallowed: allowed') and 'exceeds billed' in issues[2]

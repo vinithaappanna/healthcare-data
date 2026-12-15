@@ -8,14 +8,14 @@ import re
 from pathlib import Path
 
 from .claims import AGE_BANDS, PLAN_TYPES, PROCEDURES, DIAGNOSES
-from .pipeline import InvalidStoredClaims, parse_service_date, read_stored_rows
+from .pipeline import InvalidStoredClaims, has_fractional_cent, parse_service_date, read_stored_rows
 
 _RANGES = {code: rng for code, _d, rng in PROCEDURES}
 _DX = {code for code, _d in DIAGNOSES}
 
 
 def check_amount_consistency(rows: list[dict]) -> list[str]:
-    """Paid must not exceed allowed, allowed must not exceed billed."""
+    """Check cent precision and require paid <= allowed <= billed."""
     issues = []
     for row in rows:
         try:
@@ -28,9 +28,12 @@ def check_amount_consistency(rows: list[dict]) -> list[str]:
         if not all(math.isfinite(x) for x in (billed, allowed, paid)):
             issues.append(f"{row['claim_id']}: non-finite amounts")      # nan/inf slip past every comparison below
             continue
-        if paid > allowed + 0.01:
+        for field in ("billed_amount", "allowed_amount", "paid_amount"):
+            if has_fractional_cent(row[field]):
+                issues.append(f"{row['claim_id']}: {field} has a fractional cent")
+        if paid > allowed:
             issues.append(f"{row['claim_id']}: paid {paid} exceeds allowed {allowed}")
-        if allowed > billed + 0.01:
+        if allowed > billed:
             issues.append(f"{row['claim_id']}: allowed {allowed} exceeds billed {billed}")
     return issues
 
