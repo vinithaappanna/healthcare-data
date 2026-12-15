@@ -327,7 +327,8 @@ class Pipeline:
         """Cross-check that each aggregate view accounts for the whole store:
         claim counts (monthly, plan mix, plan performance, age bands, per-member
         plans), billed/allowed/paid dollars in the monthly view, paid dollars
-        in the age-band view, status counts, and denial counts against the raw store.
+        in the age-band and dollar waterfall views, status counts, and denial counts
+        against the raw store.
         Returns one row per check with the two compared values and ok.
         Money compares to the cent. Views that drop rows silently (a blank
         plan, an unknown month) show up here as a mismatch."""
@@ -338,6 +339,8 @@ class Pipeline:
                    for field in ("billed", "allowed", "paid")}
         monthly = self.monthly_financials()
         bands = self.age_band_costs()
+        waterfall = self.dollar_waterfall()
+        parts = ("denied_billed", "network_discount", "member_share", "plan_paid")
         store_statuses = Counter(r["status"] or "unknown" for r in store.values())
         view_statuses = Counter()
         for row in self.status_breakdown():
@@ -352,6 +355,8 @@ class Pipeline:
             *((f"{field} $: monthly view", round(math.fsum(m[field] for m in monthly), 2), total)
               for field, total in dollars.items()),
             ("paid $: age bands", round(math.fsum(b["total_paid"] for b in bands), 2), dollars["paid"]),
+            ("billed $: waterfall components", round(math.fsum(waterfall[k] for k in parts), 2), dollars["billed"]),
+            ("paid $: waterfall", waterfall["plan_paid"], dollars["paid"]),
             ("denied claims: monthly view", sum(m["denied"] for m in monthly), denied),
             ("denied claims: reasons", sum(c for _r, c in self.denial_reasons()), denied),
             *((f"claims by status: {status}", view_statuses[status], store_statuses[status])

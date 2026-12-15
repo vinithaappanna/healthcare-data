@@ -483,7 +483,7 @@ def test_reconcile_passes_on_clean_store_and_catches_dropped_rows(tmp_path):
     pipe = Pipeline(tmp_path / "r.csv")
     pipe.ingest(ClaimGenerator(seed=33).claims(250))
     out = pipe.reconcile()
-    assert len(out) == 14 and all(r["ok"] for r in out)
+    assert len(out) == 16 and all(r["ok"] for r in out)
     # a blank plan_type silently drops the row from the plan views: reconcile must say so
     store = pipe.load_store()
     victim = next(iter(store.values()))
@@ -1522,3 +1522,19 @@ def test_reconcile_flags_status_misclassification_even_when_total_matches(tmp_pa
     assert not checks["claims by status: adjusted"]["ok"]
     assert checks["claims by status: denied"]["ok"]
     assert checks["claims: monthly view"]["ok"]
+
+
+def test_reconcile_checks_waterfall_components_against_raw_store(tmp_path, monkeypatch):
+    pipe = Pipeline(tmp_path / "claims.csv")
+    assert pipe.ingest([make_valid()])["added"] == 1
+    waterfall = pipe.dollar_waterfall()
+    # A swapped cent preserves the billed split but changes how much was paid.
+    monkeypatch.setattr(pipe, "dollar_waterfall", lambda: dict(waterfall, member_share=20.01, plan_paid=59.99))
+    checks = {r["check"]: r for r in pipe.reconcile()}
+    assert checks["billed $: waterfall components"]["ok"]
+    assert not checks["paid $: waterfall"]["ok"]
+    # Do not trust the waterfall's own cached reconciliation flag.
+    monkeypatch.setattr(pipe, "dollar_waterfall", lambda: dict(waterfall, network_discount=19.99))
+    checks = {r["check"]: r for r in pipe.reconcile()}
+    assert not checks["billed $: waterfall components"]["ok"]
+    assert checks["paid $: waterfall"]["ok"]
