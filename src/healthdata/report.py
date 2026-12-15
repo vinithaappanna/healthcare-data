@@ -1,6 +1,7 @@
 """Render the markdown report and charts from pipeline marts."""
 from __future__ import annotations
 
+import calendar
 import datetime as dt
 
 import matplotlib
@@ -13,6 +14,25 @@ MONTH_NOTE = ("Monthly counts here are shaped by the synthetic generator (daily 
               "dates over the trailing 90 days; months before that are a sparse backfill), not evidence "
               "of utilization trends. Months are also filled by batches from different data origins with "
               "different base rates, so a monthly rate is descriptive, not a time effect (see the origin table).")
+
+
+
+def partial_month_note(month: str, snapshot_date: dt.date | None,
+                       latest_service_date: dt.date | None) -> str:
+    """Label an open month or one whose records end before month-end.
+
+    A service date marks a record in the store, not proof of coverage.
+    """
+    if snapshot_date is not None and month == snapshot_date.strftime("%Y-%m"):
+        note = f"{month} is month to date"
+    elif (latest_service_date is not None and month == latest_service_date.strftime("%Y-%m")
+          and latest_service_date.day < calendar.monthrange(latest_service_date.year, latest_service_date.month)[1]):
+        note = f"{month} records stop before month-end"
+    else:
+        return ""
+    if latest_service_date is not None and month == latest_service_date.strftime("%Y-%m"):
+        note += f" (latest stored service date: {latest_service_date.isoformat()})"
+    return note
 
 
 def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
@@ -63,7 +83,9 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                     reason_mix_proc: dict | None = None,
                     proc_costs: dict | None = None,
                     dx_intervals: list[dict] | None = None,
-                    dx_overall_rate: float | None = None) -> str:
+                    dx_overall_rate: float | None = None,
+                    snapshot_date: dt.date | None = None,
+                    latest_service_date: dt.date | None = None) -> str:
     generated_at = generated_at or dt.datetime.now(dt.timezone.utc)
     total_paid = sum(m["paid"] for m in monthly)
     total_billed = sum(m["billed"] for m in monthly)
@@ -71,6 +93,7 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
     # rounded rate, avoid truncating products just below a whole count.
     denied = sum(m["denied"] if "denied" in m else round(m["denial_rate"] * m["claims"])
                  for m in monthly)
+    coverage = partial_month_note(monthly[-1]["month"], snapshot_date, latest_service_date) if monthly else ""
     lines = [
         "# Healthcare Data - claims pipeline report",
         "",
@@ -83,7 +106,7 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
         "",
         "## Monthly financials",
         "",
-        MONTH_NOTE,
+        MONTH_NOTE + (f" {coverage}. Do not compare that total with a full month." if coverage else ""),
         "",
         "| Month | Claims | Billed | Allowed | Paid | Denial rate |",
         "| --- | ---: | ---: | ---: | ---: | ---: |",
@@ -519,16 +542,30 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
     return "\n".join(lines)
 
 
-def plot_monthly_financials(monthly: list[dict], out_path) -> bool:
+def plot_monthly_financials(monthly: list[dict], out_path, *, snapshot_date: dt.date | None = None,
+                            latest_service_date: dt.date | None = None) -> bool:
     if not monthly:
         return False
     months = [m["month"] for m in monthly]
-    billed = [m["billed"] for m in monthly]
-    paid = [m["paid"] for m in monthly]
-    fig, ax = plt.subplots(figsize=(9, 4))
-    ax.plot(months, billed, marker="o", markersize=3, label="billed")
-    ax.plot(months, paid, marker="o", markersize=3, label="paid")
-    ax.set_title("Monthly billed vs paid (synthetic, generator-shaped:\nmonths before the 90-day spread are sparse backfill)", fontsize=10)
+    coverage = partial_month_note(months[-1], snapshot_date, latest_service_date)
+    x = list(range(len(months)))
+    fig, ax = plt.subplots(figsize=(9, 4.4 if coverage else 4))
+    for field, color in (("billed", "C0"), ("paid", "C1")):
+        amounts = [m[field] for m in monthly]
+        n_solid = len(months) - bool(coverage)
+        ax.plot(x[:n_solid], amounts[:n_solid], color=color, marker="o", markersize=3, label=field)
+        if coverage:
+            start = max(0, n_solid - 1)
+            ax.plot(x[start:], amounts[start:], color=color, linestyle="--", marker="o",
+                    markerfacecolor="white", markevery=[len(x[start:]) - 1], markersize=5)
+    if coverage:
+        ax.axvspan(x[-1] - 0.3, x[-1] + 0.3, color="#fff0ca", zorder=0)
+        months[-1] += "*"
+    ax.set_xticks(x, months)
+    title = "Monthly billed vs paid (synthetic, generator-shaped)\nMonths before the 90-day spread are sparse backfill"
+    if coverage:
+        title += f"\n* {coverage}. Do not compare with a full month."
+    ax.set_title(title, fontsize=10)
     ax.set_ylabel("USD")
     ax.legend()
     fig.autofmt_xdate()

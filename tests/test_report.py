@@ -181,3 +181,34 @@ def test_report_uses_exact_denied_count_instead_of_inverting_rounded_rate():
 def test_report_legacy_monthly_rows_round_instead_of_truncating():
     monthly = [dict(MONTHLY[0], claims=3, denial_rate=0.3333)]
     assert "denied 1 overall" in report.render_markdown(monthly, [], [], 3)
+
+
+def test_financials_chart_and_report_label_the_open_month(tmp_path, monkeypatch):
+    from matplotlib.figure import Figure
+
+    captured = {}
+    savefig = Figure.savefig
+
+    def capture(fig, *args, **kwargs):
+        ax = fig.axes[0]
+        captured['title'] = ax.get_title()
+        captured['ticks'] = [t.get_text() for t in ax.get_xticklabels()]
+        captured['styles'] = [line.get_linestyle() for line in ax.lines]
+        return savefig(fig, *args, **kwargs)
+
+    monkeypatch.setattr(Figure, 'savefig', capture)
+    dates = {'snapshot_date': dt.date(2026, 10, 15), 'latest_service_date': dt.date(2026, 10, 14)}
+    assert report.plot_monthly_financials(MONTHLY, tmp_path / 'open.png', **dates)
+    assert '2026-10 is month to date (latest stored service date: 2026-10-14)' in captured['title']
+    assert 'Do not compare with a full month' in captured['title']
+    assert 'synthetic' in captured['title'] and 'sparse backfill' in captured['title']
+    assert captured['ticks'] == ['2026-09', '2026-10*']
+    assert captured['styles'] == ['-', '--', '-', '--']
+    assert '2026-10 is month to date' in report.render_markdown(MONTHLY, REASONS, MIX, 95, **dates)
+
+
+def test_financials_coverage_labels_service_dates_without_asserting_completeness():
+    note = report.partial_month_note
+    assert 'stop before month-end' in note('2028-02', dt.date(2028, 3, 1), dt.date(2028, 2, 28))
+    assert not note('2028-02', dt.date(2028, 3, 1), dt.date(2028, 2, 29))
+    assert 'month to date' in note('2028-02', dt.date(2028, 2, 29), dt.date(2028, 2, 29))

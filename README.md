@@ -8,6 +8,8 @@ seeded RNG - no real member, patient, provider or plan data anywhere.
 
 ![Monthly billed vs paid](reports/monthly_financials.png)
 
+A dashed segment and an asterisk mark a partial final month. The latest stored service date is not a completeness measure.
+
 ![Denial reasons](reports/denial_reasons.png)
 
 ## What it does

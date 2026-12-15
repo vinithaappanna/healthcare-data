@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from healthdata import report
 from healthdata.claims import SERVICE_SPREAD_DAYS, ClaimGenerator, next_batch_index
-from healthdata.pipeline import InvalidStoredClaims, Pipeline
+from healthdata.pipeline import InvalidStoredClaims, Pipeline, parse_service_date
 from healthdata.quality import load_rows, run_checks
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -124,10 +124,19 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
 
     REPORTS.mkdir(exist_ok=True)
     monthly = pipe.monthly_financials()
+    latest_service_date = None
+    for row in rows:
+        try:
+            day = parse_service_date(row["service_date"])
+        except ValueError:
+            continue  # already diagnosed by the service-date quality gate
+        if latest_service_date is None or day > latest_service_date:
+            latest_service_date = day
     reasons = pipe.denial_reasons()
     mix = pipe.plan_mix()
     (REPORTS / "claims_report.md").write_text(
         report.render_markdown(monthly, reasons, mix, stats["total"],
+                               snapshot_date=today, latest_service_date=latest_service_date,
                                plan_perf=pipe.plan_performance(),
                                cost_sharing=pipe.plan_cost_sharing(),
                                waterfall=pipe.dollar_waterfall(),
@@ -177,7 +186,8 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
                                       if t["month"] < today.strftime("%Y-%m")]),
         encoding="utf-8",
     )
-    if report.plot_monthly_financials(monthly, REPORTS / "monthly_financials.png"):
+    if report.plot_monthly_financials(monthly, REPORTS / "monthly_financials.png",
+                                      snapshot_date=today, latest_service_date=latest_service_date):
         print("wrote financials chart")
     if report.plot_paid_concentration(pipe.paid_curve(), REPORTS / "paid_concentration.png"):
         print("wrote concentration chart")
