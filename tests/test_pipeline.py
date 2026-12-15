@@ -483,7 +483,7 @@ def test_reconcile_passes_on_clean_store_and_catches_dropped_rows(tmp_path):
     pipe = Pipeline(tmp_path / "r.csv")
     pipe.ingest(ClaimGenerator(seed=33).claims(250))
     out = pipe.reconcile()
-    assert len(out) == 11 and all(r["ok"] for r in out)
+    assert len(out) == 14 and all(r["ok"] for r in out)
     # a blank plan_type silently drops the row from the plan views: reconcile must say so
     store = pipe.load_store()
     victim = next(iter(store.values()))
@@ -1507,3 +1507,18 @@ def test_age_band_reconciliation_uses_total_not_rounded_average(tmp_path, monkey
     assert get_check()["ok"]
     monkeypatch.setattr(pipe, "age_band_costs", lambda: [dict(band, total_paid=180.00)])
     assert not get_check()["ok"]
+
+
+def test_reconcile_flags_status_misclassification_even_when_total_matches(tmp_path, monkeypatch):
+    pipe = Pipeline(tmp_path / "claims.csv")
+    assert pipe.ingest([make_valid("CLM-P"), make_valid("CLM-A", status="adjusted")])["added"] == 2
+    status_view = pipe.status_breakdown()
+    status_view[0]["claims"] += 1
+    status_view[1]["claims"] -= 1
+    assert sum(row["claims"] for row in status_view) == 2
+    monkeypatch.setattr(pipe, "status_breakdown", lambda: status_view)
+    checks = {row["check"]: row for row in pipe.reconcile()}
+    assert not checks["claims by status: paid"]["ok"]
+    assert not checks["claims by status: adjusted"]["ok"]
+    assert checks["claims by status: denied"]["ok"]
+    assert checks["claims: monthly view"]["ok"]
