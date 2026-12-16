@@ -16,7 +16,7 @@ from healthdata import report
 from healthdata.claims import SERVICE_SPREAD_DAYS, ClaimGenerator, next_batch_index
 from healthdata.pipeline import InvalidStoredClaims, Pipeline, parse_service_date
 from healthdata.quality import load_rows, run_checks
-from healthdata.rounds import BATCH_SIZE, ROUND_LOG_NAME, ROUND_TZ, day_prefix
+from healthdata.rounds import BATCH_SIZE, ROUND_LOG_NAME, ROUND_TZ, day_prefix, write_round_log
 
 ROOT = Path(__file__).resolve().parents[1]
 STORE = ROOT / "data" / "claims.csv"
@@ -90,8 +90,13 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
                                 "batch not written")
             print(f"QUALITY ISSUE: batch completeness: {batch_issues[0]}")
         else:
-            log_path.write_text(json.dumps({"last_batch_at": now.isoformat(timespec="seconds"),
-                                            "batch": f"{prefix}-B{batch_no:02d}"}) + "\n")
+            batch_id = f"{prefix}-B{batch_no:02d}"
+            try:
+                write_round_log(log_path, now, batch_id)
+            except OSError as exc:
+                print(f"QUALITY ISSUE: batch {batch_id} is in the store, but the round log could not be updated: {exc}")
+                print("Report unchanged. Check the store and round log before retrying.")
+                return 1
             fixed = pipe.harmonize_members()
             if fixed:
                 print(f"repaired {fixed} older synthetic rows (member profile / age plausibility)")

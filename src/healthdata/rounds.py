@@ -5,6 +5,7 @@ import datetime as dt
 import json
 import re
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from zoneinfo import ZoneInfo
 
 from .pipeline import InvalidStoredClaims, Pipeline
@@ -16,6 +17,22 @@ ROUND_LOG_NAME = 'round_log.json'
 
 def day_prefix(day: dt.date) -> str:
     return f'CLM-{int(day.strftime("%Y%m%d")) % 100000:05d}'
+
+
+
+def write_round_log(path: Path, stamp: dt.datetime, batch: str) -> None:
+    """Replace the log only after the new JSON record has been written and closed."""
+    payload = json.dumps({'last_batch_at': stamp.isoformat(timespec='seconds'), 'batch': batch}) + '\n'
+    temp = None
+    try:
+        with NamedTemporaryFile(mode='w', encoding='utf-8', delete=False,
+                                dir=path.parent, prefix=f'.{path.name}-') as fh:
+            temp = Path(fh.name)
+            fh.write(payload)
+        temp.replace(path)
+    finally:
+        if temp is not None:
+            temp.unlink(missing_ok=True)
 
 
 def audit_logged_batch(store: Path) -> dict:

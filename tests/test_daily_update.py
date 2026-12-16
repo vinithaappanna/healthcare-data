@@ -238,3 +238,30 @@ def test_update_refuses_structurally_invalid_csv_before_writing(tmp_path, capsys
         assert message in capsys.readouterr().out
         assert store.read_bytes() == broken
         assert (log.read_bytes(), report.read_bytes()) == unchanged
+
+
+def test_failed_round_log_swap_preserves_previous_log_and_report(tmp_path, capsys, monkeypatch):
+    import datetime as dt
+
+    mod = load_script()
+    t0 = dt.datetime(2026, 12, 16, 4, 10)
+    assert mod.main(root=tmp_path, now=t0) == 0
+    log = tmp_path / 'data' / 'round_log.json'
+    store = log.with_name('claims.csv')
+    report = tmp_path / 'reports' / 'claims_report.md'
+    before = (log.read_bytes(), report.read_bytes())
+    replace = Path.replace
+
+    def fail_log_swap(self, target):
+        if target == log:
+            assert self.read_text().endswith('\n')
+            raise OSError('test log replacement failure')
+        return replace(self, target)
+
+    monkeypatch.setattr(Path, 'replace', fail_log_swap)
+    capsys.readouterr()
+    assert mod.main(root=tmp_path, now=t0 + dt.timedelta(hours=5)) == 1
+    assert (log.read_bytes(), report.read_bytes()) == before
+    assert set(log.parent.iterdir()) == {log, store}
+    assert len(mod.Pipeline(store).load_store()) == 2 * mod.BATCH_SIZE
+    assert 'CLM-61216-B02 is in the store, but the round log could not be updated' in capsys.readouterr().out
