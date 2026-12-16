@@ -9,7 +9,6 @@ import datetime as dt
 import json
 import sys
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
@@ -17,14 +16,12 @@ from healthdata import report
 from healthdata.claims import SERVICE_SPREAD_DAYS, ClaimGenerator, next_batch_index
 from healthdata.pipeline import InvalidStoredClaims, Pipeline, parse_service_date
 from healthdata.quality import load_rows, run_checks
+from healthdata.rounds import BATCH_SIZE, ROUND_LOG_NAME, ROUND_TZ, day_prefix
 
 ROOT = Path(__file__).resolve().parents[1]
 STORE = ROOT / "data" / "claims.csv"
 REPORTS = ROOT / "reports"
-BATCH_SIZE = 60
-ROUND_TZ = ZoneInfo("America/New_York")
 MIN_HOURS_BETWEEN_BATCHES = 4.0     # rounds run every 5 hours; a second batch inside 4 hours is almost surely a repeat run
-ROUND_LOG_NAME = "round_log.json"   # committed next to the store, so the guard survives a sandbox reset
 
 
 def as_utc(stamp: dt.datetime) -> dt.datetime:
@@ -59,7 +56,7 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
     now = as_utc(now or dt.datetime.now(dt.timezone.utc))
     today = now.astimezone(ROUND_TZ).date()
     day_seed = int(today.strftime("%Y%m%d"))
-    day_prefix = f"CLM-{day_seed % 100000:05d}"
+    prefix = day_prefix(today)
 
     pipe = Pipeline(STORE)
     log_path = STORE.parent / ROUND_LOG_NAME
@@ -81,9 +78,9 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
         stats = {"total": len(existing)}
         print(f"report-only: no batch added; store holds {stats['total']}")
     else:
-        batch_no = next_batch_index(existing.keys(), day_prefix)
+        batch_no = next_batch_index(existing.keys(), prefix)
         batch = ClaimGenerator(day_seed * 1000 + batch_no, batch=batch_no,
-                               id_prefix=day_prefix).claims(BATCH_SIZE, service_date=today,
+                               id_prefix=prefix).claims(BATCH_SIZE, service_date=today,
                                                           spread_days=SERVICE_SPREAD_DAYS)
 
         stats = pipe.ingest(batch, expected_new=BATCH_SIZE)
@@ -94,7 +91,7 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
             print(f"QUALITY ISSUE: batch completeness: {batch_issues[0]}")
         else:
             log_path.write_text(json.dumps({"last_batch_at": now.isoformat(timespec="seconds"),
-                                            "batch": f"{day_prefix}-B{batch_no:02d}"}) + "\n")
+                                            "batch": f"{prefix}-B{batch_no:02d}"}) + "\n")
             fixed = pipe.harmonize_members()
             if fixed:
                 print(f"repaired {fixed} older synthetic rows (member profile / age plausibility)")

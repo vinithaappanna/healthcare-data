@@ -1031,3 +1031,36 @@ def test_gates_and_run_all_reject_empty_file_but_accept_header_only(tmp_path, ca
     path.write_text(",".join(FIELDNAMES) + "\n")
     assert cli.main(["gates"], store=path) == 0
     assert run_all(path) == []
+
+
+def test_roundcheck_detects_id_substitution_even_with_the_correct_count(tmp_path, capsys):
+    from healthdata.rounds import BATCH_SIZE, ROUND_LOG_NAME
+
+    path = tmp_path / 'claims.csv'
+    logged = 'CLM-61215-B05'
+    log = tmp_path / ROUND_LOG_NAME
+    log.write_text(json.dumps({'last_batch_at': '2026-12-16T04:06:00+00:00', 'batch': logged}))
+    extra = f'{logged}-000000'
+    pipe = Pipeline(path)
+    pipe.ingest([make_valid(f'{logged}-{i:06d}') for i in range(BATCH_SIZE)])
+    before = (path.read_bytes(), log.read_bytes())
+    # The correct row count cannot hide ID 0 in place of the final sequence ID.
+    assert cli.main(['roundcheck'], store=path) == 2
+    bad = json.loads(capsys.readouterr().out)
+    assert bad['observed_rows'] == bad['expected_rows'] == BATCH_SIZE
+    assert bad['missing_ids'] == [f'{logged}-{BATCH_SIZE:06d}'] and bad['unexpected_ids'] == [extra]
+    assert (path.read_bytes(), log.read_bytes()) == before
+    path.unlink()
+    pipe.ingest([make_valid(f'{logged}-{i:06d}') for i in range(1, BATCH_SIZE + 1)])
+    assert cli.main(['roundcheck'], store=path) == 0
+    assert json.loads(capsys.readouterr().out)['ok']
+
+
+def test_roundcheck_rejects_wrong_log_date(tmp_path, capsys):
+    from healthdata.rounds import ROUND_LOG_NAME
+
+    path = tmp_path / 'claims.csv'
+    log = tmp_path / ROUND_LOG_NAME
+    log.write_text(json.dumps({'last_batch_at': '2026-12-16T04:06:00+00:00', 'batch': 'CLM-61216-B01'}))
+    assert cli.main(['roundcheck'], store=path) == 2
+    assert 'does not match the New York date' in json.loads(capsys.readouterr().out)['error']

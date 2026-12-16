@@ -10,3 +10,5 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements.txt
       - run: python -m pytest -q
+      - name: Check the committed logged batch against the synthetic claims store
+        run: python scripts/query.py roundcheck

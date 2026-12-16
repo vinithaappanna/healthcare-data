@@ -6,6 +6,7 @@
   python scripts/query.py procedure 99213
   python scripts/query.py diagnosis I10
   python scripts/query.py batches      # claims per ingest batch
+  python scripts/query.py roundcheck   # verify exact claim IDs for the batch named in the log
   python scripts/query.py summary      # store totals at a glance
   python scripts/query.py months       # claims per service month
   python scripts/query.py bands        # claim-size bands (billed amount)
@@ -143,10 +144,17 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     ap_ = sub.add_parser("appealscenario"); ap_.add_argument("--rates", default="0.05,0.1,0.2,0.3"); ap_.add_argument("--exclude", action="append", default=[])
     sub.add_parser("stoploss").add_argument("--attachment", type=float, default=10000.0)
     sub.add_parser("originrates").add_argument("--exact", action="store_true")
+    sub.add_parser("roundcheck")
     for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "batchdrift", "trendtest", "originmix", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pairs", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps", "utilization", "dxbreadth", "memberspan", "codemix", "repeatvisits", "denialfollowup", "firstclaim", "zerodiscount", "roundamount", "memberconflicts", "billedquartile", "seqgaps", "dxletter", "costspread", "codeconc", "claimconc", "arrivals", "sameday", "ageintervals", "reasonage", "reasonproc", "costproc", "planintervals", "procintervals"):
         sub.add_parser(name)        # whole-store views: no key
     args = parser.parse_args(argv)
     pipe = Pipeline(store or Path(__file__).resolve().parents[2] / "data" / "claims.csv")
+    if args.cmd == "roundcheck":
+        from .rounds import audit_logged_batch
+
+        result = audit_logged_batch(pipe.store_path)
+        print(json.dumps(result, indent=2))
+        return 0 if result["ok"] else 2
     if args.cmd == "gates":
         from .quality import load_rows, run_checks
 
