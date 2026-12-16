@@ -84,7 +84,7 @@ def test_guard_turns_a_repeat_run_into_report_only(tmp_path, capsys):
         assert len(list(csv.DictReader(fh))) == 3 * mod.BATCH_SIZE
 
 
-def test_guard_ignores_missing_or_corrupt_round_log_and_future_timestamps(tmp_path):
+def test_guard_handles_missing_or_corrupt_round_logs(tmp_path):
     import datetime as dt
     mod = load_script()
     now = dt.datetime(2026, 12, 3, 20, 0)
@@ -265,3 +265,22 @@ def test_failed_round_log_swap_preserves_previous_log_and_report(tmp_path, capsy
     assert set(log.parent.iterdir()) == {log, store}
     assert len(mod.Pipeline(store).load_store()) == 2 * mod.BATCH_SIZE
     assert 'CLM-61216-B02 is in the store, but the round log could not be updated' in capsys.readouterr().out
+
+
+def test_future_log_blocks_normal_and_forced_ingest_without_touching_outputs(tmp_path, capsys):
+    import datetime as dt
+
+    mod = load_script()
+    t0 = dt.datetime.fromisoformat('2026-12-16T15:00:00+00:00')
+    early = dt.datetime.fromisoformat('2026-12-16T09:59:00-05:00')
+    assert mod.cli([], root=tmp_path, now=t0) == 0
+    data = tmp_path / 'data'
+    files = (data / 'claims.csv', data / 'round_log.json', tmp_path / 'reports' / 'claims_report.md')
+    before = [p.read_bytes() for p in files]
+    capsys.readouterr()
+    for args in ([], ['--force']):
+        assert mod.cli(args, root=tmp_path, now=early) == 1
+        assert 'last logged batch is in the future' in capsys.readouterr().out
+        assert [p.read_bytes() for p in files] == before
+    assert mod.cli(['--report-only'], root=tmp_path, now=early) == 0
+    assert [p.read_bytes() for p in files[:2]] == before[:2]

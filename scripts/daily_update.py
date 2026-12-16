@@ -61,7 +61,11 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
     pipe = Pipeline(STORE)
     log_path = STORE.parent / ROUND_LOG_NAME
     age = recent_batch_age_hours(log_path, now)
-    if not report_only and min_hours and age is not None and 0 <= age < min_hours:
+    if not report_only and age is not None and age < 0:
+        print("QUALITY ISSUE: the last logged batch is in the future relative to this run. "
+              "Check the clock and round log before adding claims. Use --report-only to rebuild reports without adding a batch.")
+        return 1
+    if not report_only and min_hours and age is not None and age < min_hours:
         print(f"GUARD: a batch was added {age:.1f} h ago (< {min_hours:g} h); running report-only. "
               "Use --force to add another batch.")
         report_only = True

@@ -101,7 +101,7 @@ python scripts/query.py zerodiscount       # non-denied claims with allowed = bi
 python -m pytest                    # offline test suite
 ```
 
-The update uses the New York calendar date for batch IDs and stores the last batch ingest timestamp with a UTC offset. If the generated batch is incomplete, the update fails without writing any of that batch or advancing the batch log. The repeat guard measures elapsed time; it reads older offset-free log timestamps as New York time. The log is replaced only after its new JSON is fully written. If that replacement fails after ingest, the script stops without regenerating the report and names the batch already in the store. Check the store and log before retrying; the two files are not one transaction.
+The update uses the New York calendar date for batch IDs and stores the last batch ingest timestamp with a UTC offset. If the generated batch is incomplete, the update fails without writing any of that batch or advancing the batch log. The repeat guard measures elapsed time; it reads older offset-free log timestamps as New York time. A future log timestamp blocks ingest, including with `--force`, until the clock or log is fixed. `--report-only` still works. The log is replaced only after its new JSON is fully written. If that replacement fails after ingest, the script stops without regenerating the report and names the batch already in the store. Check the store and log before retrying; the two files are not one transaction.
 
 
 The latest generated report lives at
