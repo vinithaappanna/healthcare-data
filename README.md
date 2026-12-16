@@ -46,7 +46,7 @@ python scripts/query.py procedure 99213   # procedure lookup
 python scripts/query.py diagnosis I10     # diagnosis lookup
 python scripts/query.py reconcile         # do all views account for the store? (exit 2 if not)
 python scripts/query.py batches           # claims per ingest batch
-python scripts/query.py roundcheck        # verify log date and exact IDs of its named batch; exit 2 on disagreement
+python scripts/query.py roundcheck        # verify log date and exact IDs; flag newer batches on that same date
 python scripts/query.py waterfall         # billed dollars split: denied, network discount, member share, plan paid
 python scripts/query.py costshare         # member cost share by plan and by age band (non-denied claims)
 python scripts/query.py claimconc       # share of paid dollars held by the top 1%, 5% and 10% of paid claims (claim level, where memberconc is member level)

@@ -1064,3 +1064,19 @@ def test_roundcheck_rejects_wrong_log_date(tmp_path, capsys):
     log.write_text(json.dumps({'last_batch_at': '2026-12-16T04:06:00+00:00', 'batch': 'CLM-61216-B01'}))
     assert cli.main(['roundcheck'], store=path) == 2
     assert 'does not match the New York date' in json.loads(capsys.readouterr().out)['error']
+
+
+def test_roundcheck_flags_stale_log_when_a_later_same_day_batch_already_exists(tmp_path, capsys):
+    from healthdata.rounds import BATCH_SIZE, ROUND_LOG_NAME
+
+    path = tmp_path / 'claims.csv'
+    batch = 'CLM-61216-B09'
+    (tmp_path / ROUND_LOG_NAME).write_text(json.dumps({'last_batch_at': '2026-12-16T12:00:00+00:00', 'batch': batch}))
+    Pipeline(path).ingest([make_valid(f'{batch}-{i:06d}') for i in range(1, BATCH_SIZE + 1)] + [
+        make_valid('CLM-61216-B08-000001'), make_valid('CLM-61216-B100-000001'),
+        make_valid('CLM-61216-B10-000001'), make_valid('CLM-61215-B99-000001'),
+    ])
+    assert cli.main(['roundcheck'], store=path) == 2
+    data = json.loads(capsys.readouterr().out)
+    assert data['missing_ids'] == data['unexpected_ids'] == []
+    assert data['later_same_day_batches'] == ['CLM-61216-B10', 'CLM-61216-B100']

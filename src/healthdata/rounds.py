@@ -36,7 +36,7 @@ def write_round_log(path: Path, stamp: dt.datetime, batch: str) -> None:
 
 
 def audit_logged_batch(store: Path) -> dict:
-    """Check the log timestamp and exact batch IDs. Do not rewrite either file."""
+    """Check the log timestamp, exact batch IDs and later batches on the same New York date."""
     try:
         data = json.loads((store.parent / ROUND_LOG_NAME).read_text(encoding='utf-8'))
         stamp = dt.datetime.fromisoformat(data['last_batch_at'])
@@ -51,15 +51,21 @@ def audit_logged_batch(store: Path) -> dict:
     local = stamp.astimezone(ROUND_TZ) if stamp.tzinfo else stamp.replace(tzinfo=ROUND_TZ)
     if not re.fullmatch(r'CLM-[0-9]{5}-B(?:0[1-9]|[1-9][0-9]+)', batch):
         return {'ok': False, 'error': 'invalid batch ID in round log'}
-    if batch.rsplit('-', 1)[0] != day_prefix(local.date()):
+    prefix, batch_seq = batch.rsplit('-B', 1)
+    if prefix != day_prefix(local.date()):
         return {'ok': False, 'error': 'logged batch ID does not match the New York date of the timestamp'}
     if not store.is_file():
         return {'ok': False, 'error': 'claims store not found'}
     try:
-        observed = {claim_id for claim_id in Pipeline(store).load_store() if claim_id.startswith(batch + '-')}
+        claim_ids = Pipeline(store).load_store()
     except (OSError, InvalidStoredClaims) as exc:
         return {'ok': False, 'error': str(exc)}
+    observed = {claim_id for claim_id in claim_ids if claim_id.startswith(batch + '-')}
+    same_day = re.compile(rf'{re.escape(prefix)}-B(0[1-9]|[1-9][0-9]+)-[0-9]{{6}}')
+    later_sequences = {int(m[1]) for claim_id in claim_ids if (m := same_day.fullmatch(claim_id))
+                       and int(m[1]) > int(batch_seq)}
+    later_batches = [f'{prefix}-B{seq:02d}' for seq in sorted(later_sequences)]
     expected = {f'{batch}-{i:06d}' for i in range(1, BATCH_SIZE + 1)}
-    return {'ok': observed == expected, 'batch': batch, 'logged_at': stamp.isoformat(),
+    return {'ok': observed == expected and not later_batches, 'batch': batch, 'logged_at': stamp.isoformat(),
             'expected_rows': len(expected), 'observed_rows': len(observed),
-            'missing_ids': sorted(expected - observed), 'unexpected_ids': sorted(observed - expected)}
+            'later_same_day_batches': later_batches, 'missing_ids': sorted(expected - observed), 'unexpected_ids': sorted(observed - expected)}
