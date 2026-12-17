@@ -30,11 +30,16 @@ def as_utc(stamp: dt.datetime) -> dt.datetime:
 
 
 def recent_batch_age_hours(log_path: Path, now: dt.datetime) -> float | None:
-    """Hours since the last batch this script added, from the round log; None when unknown."""
+    """Return elapsed hours, or None only if there is no round log yet."""
     try:
-        last = dt.datetime.fromisoformat(json.loads(log_path.read_text())["last_batch_at"])
-    except (OSError, ValueError, KeyError, TypeError):
+        stamp = json.loads(log_path.read_text(encoding="utf-8"))["last_batch_at"]
+        if not isinstance(stamp, str) or len(stamp) <= 10:
+            raise ValueError("expected a datetime, not a date")
+        last = dt.datetime.fromisoformat(stamp)
+    except FileNotFoundError:
         return None
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise ValueError("round log is unreadable or lacks a valid last_batch_at timestamp") from exc
     return (as_utc(now) - as_utc(last)).total_seconds() / 3600
 
 
@@ -60,7 +65,12 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
 
     pipe = Pipeline(STORE)
     log_path = STORE.parent / ROUND_LOG_NAME
-    age = recent_batch_age_hours(log_path, now)
+    try:
+        age = None if report_only else recent_batch_age_hours(log_path, now)
+    except ValueError as exc:
+        print(f"QUALITY ISSUE: {exc}. Fix the round log before adding claims. "
+              "Use --report-only to rebuild reports without adding a batch.")
+        return 1
     if not report_only and age is not None and age < 0:
         print("QUALITY ISSUE: the last logged batch is in the future relative to this run. "
               "Check the clock and round log before adding claims. Use --report-only to rebuild reports without adding a batch.")

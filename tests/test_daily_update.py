@@ -90,8 +90,10 @@ def test_guard_handles_missing_or_corrupt_round_logs(tmp_path):
     now = dt.datetime(2026, 12, 3, 20, 0)
     log = tmp_path / "log.json"
     assert mod.recent_batch_age_hours(log, now) is None
+    import pytest
     log.write_text("not json")
-    assert mod.recent_batch_age_hours(log, now) is None
+    with pytest.raises(ValueError, match="round log is unreadable"):
+        mod.recent_batch_age_hours(log, now)
     log.write_text('{"last_batch_at": "2026-12-03T18:00:00"}')
     assert mod.recent_batch_age_hours(log, now) == 2.0
 
@@ -284,3 +286,27 @@ def test_future_log_blocks_normal_and_forced_ingest_without_touching_outputs(tmp
         assert [p.read_bytes() for p in files] == before
     assert mod.cli(['--report-only'], root=tmp_path, now=early) == 0
     assert [p.read_bytes() for p in files[:2]] == before[:2]
+
+
+def test_corrupt_existing_round_log_blocks_ingest_but_not_report_only(tmp_path, capsys):
+    import datetime as dt
+
+    mod = load_script()
+    t0 = dt.datetime(2026, 12, 16, 14, 0)
+    assert mod.cli([], root=tmp_path, now=t0) == 0
+    data = tmp_path / 'data'
+    log = data / 'round_log.json'
+    store = data / 'claims.csv'
+    report = tmp_path / 'reports' / 'claims_report.md'
+    later = t0 + dt.timedelta(hours=5)
+    before = (store.read_bytes(), report.read_bytes())
+    capsys.readouterr()
+    for bad in ('not json', '{}', '{"last_batch_at":"2026-12-16"}'):
+        log.write_text(bad)
+        assert mod.cli([], root=tmp_path, now=later) == 1
+        assert mod.cli(['--force'], root=tmp_path, now=later) == 1
+        assert 'round log is unreadable or lacks a valid' in capsys.readouterr().out
+        assert (store.read_bytes(), report.read_bytes()) == before
+        assert log.read_text() == bad
+    assert mod.cli(['--report-only'], root=tmp_path, now=later) == 0
+    assert store.read_bytes() == before[0] and log.read_text() == bad
