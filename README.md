@@ -82,7 +82,7 @@ python scripts/query.py gates             # run every quality gate against the s
 python scripts/query.py origins           # claims per data_origin
 python scripts/query.py bands             # claim-size bands (billed amount)
 python scripts/query.py summary           # store totals at a glance
-python scripts/query.py months            # claims per service month
+python scripts/query.py months            # claims and dates with at least one stored claim per service month
 python scripts/query.py utilization       # claims per member: buckets, median, top-decile claim share
 python scripts/query.py dxbreadth          # members by distinct-diagnosis-code breadth: shares, denial rate, paid per member
 python scripts/query.py memberspan         # per-member first-to-last service date span: bucketed distribution (censored by the store window)

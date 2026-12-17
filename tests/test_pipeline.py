@@ -767,12 +767,16 @@ def test_month_distribution_shares_largest_and_render(tmp_path):
     pipe = Pipeline(tmp_path / "md.csv")
     assert pipe.month_distribution() == []
     pipe.ingest([make_valid("A-1", service_date="2026-09-01"), make_valid("A-2", service_date="2026-10-01"),
-                 make_valid("A-3", service_date="2026-10-02"), make_valid("A-4", service_date="2026-10-03")])
+                 make_valid("A-3", service_date="2026-10-02"), make_valid("A-4", service_date="2026-10-02")])
     out = pipe.month_distribution()
-    assert out == [{"month": "2026-09", "claims": 1, "share": 0.25, "largest": False},
-                   {"month": "2026-10", "claims": 3, "share": 0.75, "largest": True}]
+    assert out == [{"month": "2026-09", "claims": 1, "share": 0.25, "largest": False,
+                    "dates_with_claims": 1, "calendar_days": 30},
+                   {"month": "2026-10", "claims": 3, "share": 0.75, "largest": True,
+                    "dates_with_claims": 2, "calendar_days": 31}]
     md = report.render_markdown([], [], [], 0, month_dist=out)
-    assert "| 2026-10 (largest) | 3 | 75.0% |" in md and "| 2026-09 | 1 | 25.0% |" in md
+    assert "| 2026-10 (largest) | 3 | 75.0% | 2 / 31 |" in md
+    assert "| 2026-09 | 1 | 25.0% | 1 / 30 |" in md
+    assert "not extract completeness or enrollment" in md
 
 
 def test_denials_by_age_band_rates_order_and_render(tmp_path):

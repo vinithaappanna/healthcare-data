@@ -121,11 +121,13 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
         lines += ["", "## Service-date distribution", "",
                   "Share of stored claims per service month. Generator-shaped: new batches spread dates over "
                   "90 days and older single-date batches were redistributed, so months before the spread are thin "
-                  "backfill. A quality gate caps any month at 50%.", "",
-                  "| Month | Claims | Share |", "| --- | ---: | ---: |"]
+                  "backfill. A quality gate caps any month at 50%. The date count shows calendar dates with at least "
+                  "one stored claim, not extract completeness or enrollment.", "",
+                  "| Month | Claims | Share | Dates with claims / calendar days |", "| --- | ---: | ---: | ---: |"]
         for m in month_dist:
             star = " (largest)" if m["largest"] else ""
-            lines.append(f"| {m['month']}{star} | {m['claims']} | {m['share']:.1%} |")
+            span = f"{m['dates_with_claims']} / {m['calendar_days']}" if m.get("calendar_days") else "n/a"
+            lines.append(f"| {m['month']}{star} | {m['claims']} | {m['share']:.1%} | {span} |")
     if origin_mix and origin_mix.get("months"):
         lines += ["", "## Service months by data origin", "",
                   "Claims and denial rate per month split by data-origin family (months under 30 claims omitted). "

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 
+import calendar
 import csv
 import datetime as dt
 from collections import Counter
@@ -596,11 +597,22 @@ class Pipeline:
         whether the month is the largest. Shows how generator-shaped the
         monthly views are (see docs/service-date-redistribution.md); the
         service month concentration gate caps the largest share at 50%."""
-        counts = Counter((r["service_date"] or "")[:7] for r in self.load_store().values())
-        counts.pop("", None)
+        counts = Counter()
+        days: dict[str, set[dt.date]] = {}
+        for row in self.load_store().values():
+            raw = row["service_date"] or ""
+            if raw:
+                counts[raw[:7]] += 1
+            try:
+                day = parse_service_date(raw)
+            except ValueError:
+                continue  # the service-date gate reports invalid dates separately
+            days.setdefault(raw[:7], set()).add(day)
         total = sum(counts.values())
         biggest = max(counts.values()) if counts else 0
-        return [{"month": m, "claims": n, "share": round(n / total, 4), "largest": n == biggest}
+        return [{"month": m, "claims": n, "share": round(n / total, 4), "largest": n == biggest,
+                 "dates_with_claims": len(days.get(m, ())),
+                 "calendar_days": calendar.monthrange(int(m[:4]), int(m[5:]))[1] if m in days else None}
                 for m, n in sorted(counts.items())]
 
     def store_summary(self) -> dict:
