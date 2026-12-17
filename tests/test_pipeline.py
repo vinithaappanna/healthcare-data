@@ -1572,3 +1572,17 @@ def test_ingest_rejects_fractional_cents_and_single_cent_amount_reversals(tmp_pa
     assert 'paid_amount has a fractional cent' in reasons['CLM-FRACTION']
     assert 'exceeds allowed_amount' in reasons['CLM-OVERPAID']
     assert 'exceeds billed_amount' in reasons['CLM-OVERALLOWED']
+
+
+def test_waterfall_reconciles_decimal_cents_without_negative_zero(tmp_path):
+    import math
+
+    pipe = Pipeline(tmp_path / "claims.csv")
+    claims = [make_valid("CLM-P", billed_amount="0.31", allowed_amount="0.22", paid_amount="0.14"),
+              make_valid("CLM-D", billed_amount="0.10", allowed_amount="0.07", paid_amount="0.00",
+                         status="denied", denial_reason="Missing prior authorization")]
+    assert pipe.ingest(claims)["added"] == 2
+    out = pipe.dollar_waterfall()
+    assert [out[k] for k in ("billed", "denied_billed", "network_discount", "member_share", "plan_paid")] == [
+        .41, .10, .09, .08, .14]
+    assert out["unreconciled"] == 0.0 and math.copysign(1, out["unreconciled"]) == 1

@@ -815,24 +815,26 @@ class Pipeline:
         """Where every billed dollar goes. Denied claims count whole under
         denied_billed (their nominal allowed amount is ignored). On non-denied
         claims billed splits into network discount (billed - allowed), member
-        share (allowed - paid) and plan paid. The four parts add back to total
-        billed (up to cent rounding), which is the check. Synthetic data."""
-        t = {"billed": 0.0, "denied_billed": 0.0, "network_discount": 0.0, "member_share": 0.0, "plan_paid": 0.0}
+        share (allowed - paid) and plan paid. Reconcile the displayed totals at
+        cent precision using decimal arithmetic. Synthetic data."""
+        parts = ("denied_billed", "network_discount", "member_share", "plan_paid")
+        t = dict.fromkeys(("billed", *parts), Decimal(0))
         for row in self.load_store().values():
-            b = float(row["billed_amount"] or 0)
+            b = Decimal(str(row["billed_amount"] or 0))
             t["billed"] += b
             if row["status"] == "denied":
                 t["denied_billed"] += b
                 continue
-            a, p = float(row["allowed_amount"] or 0), float(row["paid_amount"] or 0)
+            a = Decimal(str(row["allowed_amount"] or 0))
+            p = Decimal(str(row["paid_amount"] or 0))
             t["network_discount"] += b - a
             t["member_share"] += a - p
             t["plan_paid"] += p
-        out = {k: round(v, 2) for k, v in t.items()}
-        parts = out["denied_billed"] + out["network_discount"] + out["member_share"] + out["plan_paid"]
-        out["unreconciled"] = round(out["billed"] - parts, 2)
-        out["shares"] = {k: round(t[k] / t["billed"], 4) if t["billed"] else 0.0
-                         for k in ("denied_billed", "network_discount", "member_share", "plan_paid")}
+        rounded = {k: round(v, 2) for k, v in t.items()}
+        discrepancy = rounded["billed"] - sum(rounded[k] for k in parts)
+        out = {k: float(v) for k, v in rounded.items()}
+        out["unreconciled"] = float(discrepancy) if discrepancy else 0.0
+        out["shares"] = {k: float(round(t[k] / t["billed"], 4)) if t["billed"] else 0.0 for k in parts}
         return out
 
     def cost_sharing_by_age_band(self, min_claims: int = 20) -> list[dict]:
