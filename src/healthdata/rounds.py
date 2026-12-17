@@ -20,6 +20,13 @@ def day_prefix(day: dt.date) -> str:
 
 
 
+def parse_round_timestamp(value: object) -> dt.datetime:
+    """Require a calendar date and time; keep legacy offset-free wall time."""
+    if not isinstance(value, str) or not re.match(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}", value):
+        raise ValueError("expected a calendar date with a time")
+    return dt.datetime.fromisoformat(value[:-1] + "+00:00" if value.endswith("Z") else value)
+
+
 def write_round_log(path: Path, stamp: dt.datetime, batch: str) -> None:
     """Replace the log only after the new JSON record has been written and closed."""
     payload = json.dumps({'last_batch_at': stamp.isoformat(timespec='seconds'), 'batch': batch}) + '\n'
@@ -39,7 +46,7 @@ def audit_logged_batch(store: Path) -> dict:
     """Check the log timestamp, exact batch IDs and later batches on the same New York date."""
     try:
         data = json.loads((store.parent / ROUND_LOG_NAME).read_text(encoding='utf-8'))
-        stamp = dt.datetime.fromisoformat(data['last_batch_at'])
+        stamp = parse_round_timestamp(data['last_batch_at'])
         batch = data['batch']
         if not isinstance(batch, str):
             raise TypeError

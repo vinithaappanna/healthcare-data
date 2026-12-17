@@ -1080,3 +1080,20 @@ def test_roundcheck_flags_stale_log_when_a_later_same_day_batch_already_exists(t
     data = json.loads(capsys.readouterr().out)
     assert data['missing_ids'] == data['unexpected_ids'] == []
     assert data['later_same_day_batches'] == ['CLM-61216-B10', 'CLM-61216-B100']
+
+
+def test_roundcheck_requires_a_time_even_with_exact_claim_ids(tmp_path, capsys):
+    from healthdata.rounds import BATCH_SIZE, ROUND_LOG_NAME
+
+    path = tmp_path / 'claims.csv'
+    batch = 'CLM-61216-B01'
+    log = tmp_path / ROUND_LOG_NAME
+    Pipeline(path).ingest([make_valid(f'{batch}-{i:06d}') for i in range(1, BATCH_SIZE + 1)])
+    for stamp in ('2026-12-16', '2026-W51-3X12:00', None):
+        log.write_text(json.dumps({'last_batch_at': stamp, 'batch': batch}))
+        assert cli.main(['roundcheck'], store=path) == 2
+        assert 'invalid round log' in json.loads(capsys.readouterr().out)['error']
+    for stamp in ('2026-12-16 09:00', '2026-12-16T14:00:00Z'):
+        log.write_text(json.dumps({'last_batch_at': stamp, 'batch': batch}))
+        assert cli.main(['roundcheck'], store=path) == 0
+        assert json.loads(capsys.readouterr().out)['ok']

@@ -301,7 +301,8 @@ def test_corrupt_existing_round_log_blocks_ingest_but_not_report_only(tmp_path, 
     later = t0 + dt.timedelta(hours=5)
     before = (store.read_bytes(), report.read_bytes())
     capsys.readouterr()
-    for bad in ('not json', '{}', '{"last_batch_at":"2026-12-16"}'):
+    for bad in ('not json', '{}', '{"last_batch_at":"2026-12-16"}',
+                '{"last_batch_at":"2026-W51-3X12:00"}'):
         log.write_text(bad)
         assert mod.cli([], root=tmp_path, now=later) == 1
         assert mod.cli(['--force'], root=tmp_path, now=later) == 1

@@ -16,7 +16,7 @@ from healthdata import report
 from healthdata.claims import SERVICE_SPREAD_DAYS, ClaimGenerator, next_batch_index
 from healthdata.pipeline import InvalidStoredClaims, Pipeline, parse_service_date
 from healthdata.quality import load_rows, run_checks
-from healthdata.rounds import BATCH_SIZE, ROUND_LOG_NAME, ROUND_TZ, day_prefix, write_round_log
+from healthdata.rounds import BATCH_SIZE, ROUND_LOG_NAME, ROUND_TZ, day_prefix, parse_round_timestamp, write_round_log
 
 ROOT = Path(__file__).resolve().parents[1]
 STORE = ROOT / "data" / "claims.csv"
@@ -33,9 +33,7 @@ def recent_batch_age_hours(log_path: Path, now: dt.datetime) -> float | None:
     """Return elapsed hours, or None only if there is no round log yet."""
     try:
         stamp = json.loads(log_path.read_text(encoding="utf-8"))["last_batch_at"]
-        if not isinstance(stamp, str) or len(stamp) <= 10:
-            raise ValueError("expected a datetime, not a date")
-        last = dt.datetime.fromisoformat(stamp)
+        last = parse_round_timestamp(stamp)
     except FileNotFoundError:
         return None
     except (OSError, ValueError, KeyError, TypeError) as exc:
