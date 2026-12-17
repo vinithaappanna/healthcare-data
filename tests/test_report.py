@@ -194,6 +194,8 @@ def test_financials_chart_and_report_label_the_open_month(tmp_path, monkeypatch)
         captured['title'] = ax.get_title()
         captured['ticks'] = [t.get_text() for t in ax.get_xticklabels()]
         captured['styles'] = [line.get_linestyle() for line in ax.lines]
+        captured['tick_formatter'] = ax.yaxis.get_major_formatter()
+        captured['bottom'] = ax.get_ylim()[0]
         return savefig(fig, *args, **kwargs)
 
     monkeypatch.setattr(Figure, 'savefig', capture)
@@ -204,6 +206,8 @@ def test_financials_chart_and_report_label_the_open_month(tmp_path, monkeypatch)
     assert 'synthetic' in captured['title'] and 'sparse backfill' in captured['title']
     assert captured['ticks'] == ['2026-09', '2026-10*']
     assert captured['styles'] == ['-', '--', '-', '--']
+    assert captured['bottom'] == 0
+    assert captured['tick_formatter'](6000) == '$6k' and captured['tick_formatter'](0) == '$0'
     assert '2026-10 is month to date' in report.render_markdown(MONTHLY, REASONS, MIX, 95, **dates)
 
 

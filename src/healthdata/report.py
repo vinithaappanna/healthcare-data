@@ -8,6 +8,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.ticker import FuncFormatter
 
 
 MONTH_NOTE = ("Monthly counts here are shaped by the synthetic generator (daily batches spread service "
@@ -566,6 +567,15 @@ def plot_monthly_financials(monthly: list[dict], out_path, *, snapshot_date: dt.
     if coverage:
         title += f"\n* {coverage}. Do not compare with a full month."
     ax.set_title(title, fontsize=10)
+    max_amount = max(m["billed"] for m in monthly)
+    if max_amount >= 1_000_000:
+        scale, suffix = 1_000_000, "M"
+    elif max_amount >= 1_000:
+        scale, suffix = 1_000, "k"
+    else:
+        scale, suffix = 1, ""
+    ax.set_ylim(bottom=0)
+    ax.yaxis.set_major_formatter(FuncFormatter(lambda value, _pos: f"${value / scale:g}{suffix}" if value else "$0"))
     ax.set_ylabel("USD")
     ax.legend()
     fig.autofmt_xdate()
