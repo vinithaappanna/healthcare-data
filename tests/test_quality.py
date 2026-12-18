@@ -365,3 +365,14 @@ def test_store_amount_gate_rejects_fractional_cents_and_one_cent_reversals():
     assert issues[0] == 'fraction: allowed_amount has a fractional cent'
     assert issues[1].startswith('overpaid: paid') and 'exceeds allowed' in issues[1]
     assert issues[2].startswith('overallowed: allowed') and 'exceeds billed' in issues[2]
+
+
+def test_service_date_gate_uses_round_snapshot_not_host_calendar():
+    import datetime as dt
+    from healthdata import quality
+
+    rows = [{"claim_id": "CLM-SNAPSHOT", "service_date": "2026-12-12"}]
+    previous_ny_day = dt.date(2026, 12, 11)
+    assert dict(quality.run_checks(rows, as_of=previous_ny_day))["service dates"] == [
+        "CLM-SNAPSHOT: service_date 2026-12-12 is in the future"]
+    assert dict(quality.run_checks(rows, as_of=dt.date(2026, 12, 12)))["service dates"] == []

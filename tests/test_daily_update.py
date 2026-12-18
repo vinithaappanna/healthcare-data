@@ -138,7 +138,8 @@ def test_daily_report_and_exit_status_use_the_same_check_results(tmp_path, capsy
     mod = load_script()
     calls = {"gates": 0, "reconciliation": 0}
 
-    def gates(rows):
+    def gates(rows, *, as_of):
+        assert as_of.isoformat() == "2026-12-11"
         assert len(rows) == mod.BATCH_SIZE
         calls["gates"] += 1
         return [("test gate", ["synthetic fixture failure"])]
@@ -149,7 +150,7 @@ def test_daily_report_and_exit_status_use_the_same_check_results(tmp_path, capsy
 
     monkeypatch.setattr(mod, "run_checks", gates)
     monkeypatch.setattr(mod.Pipeline, "reconcile", reconcile)
-    assert mod.main(root=tmp_path) == 1
+    assert mod.main(root=tmp_path, now=mod.dt.datetime.fromisoformat("2026-12-12T02:30:00+00:00")) == 1
     assert calls == {"gates": 1, "reconciliation": 1}
     out = capsys.readouterr().out
     assert "QUALITY ISSUE: test gate: synthetic fixture failure" in out

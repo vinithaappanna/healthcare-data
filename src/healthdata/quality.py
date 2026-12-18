@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .claims import AGE_BANDS, PLAN_TYPES, PROCEDURES, DIAGNOSES
 from .pipeline import InvalidStoredClaims, has_fractional_cent, parse_service_date, read_stored_rows
+from .rounds import ROUND_TZ
 
 _RANGES = {code: rng for code, _d, rng in PROCEDURES}
 _DX = {code for code, _d in DIAGNOSES}
@@ -93,7 +94,7 @@ def check_service_dates(rows: list[dict], today: dt.date | None = None,
                         max_age_days: int = 730) -> list[str]:
     """Service dates must use YYYY-MM-DD, not be in the future, and not be
     older than `max_age_days` (a stale date usually means a bad extract)."""
-    today = today or dt.date.today()
+    today = today or dt.datetime.now(ROUND_TZ).date()
     issues = []
     for r in rows:
         raw = r.get("service_date") or ""
@@ -303,13 +304,15 @@ def load_rows(store_path) -> list[dict] | None:
         return None
 
 
-def run_checks(rows: list[dict]) -> list[tuple[str, list[str]]]:
+def run_checks(rows: list[dict], *, as_of: dt.date | None = None) -> list[tuple[str, list[str]]]:
     """Every check with its own issues, in a stable order. A check that raises
-    is reported as an issue of its own rather than hiding the others."""
+    is reported as an issue of its own rather than hiding the others. The service
+    date check can use the round's New York snapshot date rather than the clock."""
     out = []
     for name, check in CHECKS:
         try:
-            out.append((name, check(rows)))
+            issues = check(rows, today=as_of) if check is check_service_dates else check(rows)
+            out.append((name, issues))
         except Exception as exc:
             out.append((name, [f"check crashed: {type(exc).__name__}: {exc}"]))
     return out

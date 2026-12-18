@@ -125,7 +125,7 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
     if rows is None:
         print(f"QUALITY ISSUE: store not found: {STORE}")
         return 1
-    gates = run_checks(rows)
+    gates = run_checks(rows, as_of=today)
     reconciliation = pipe.reconcile()
     if batch_issues:
         gates = [("batch completeness", batch_issues)] + gates
