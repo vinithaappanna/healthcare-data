@@ -1586,3 +1586,20 @@ def test_waterfall_reconciles_decimal_cents_without_negative_zero(tmp_path):
     assert [out[k] for k in ("billed", "denied_billed", "network_discount", "member_share", "plan_paid")] == [
         .41, .10, .09, .08, .14]
     assert out["unreconciled"] == 0.0 and math.copysign(1, out["unreconciled"]) == 1
+
+
+def test_month_distribution_keeps_invalid_dates_out_of_valid_months(tmp_path, monkeypatch):
+    from healthdata import report
+
+    pipe = Pipeline(tmp_path / "claims.csv")
+    rows = ["2026-11-15", "2026-11-31", "20261130", ""]
+    monkeypatch.setattr(pipe, "load_store", lambda: {i: {"service_date": date} for i, date in enumerate(rows)})
+    distribution = pipe.month_distribution()
+    assert distribution == [
+        {"month": "2026-11", "claims": 1, "share": .25, "largest": True,
+         "dates_with_claims": 1, "calendar_days": 30},
+        {"month": "Invalid service date", "claims": 3, "share": .75, "largest": False,
+         "dates_with_claims": 0, "calendar_days": None},
+    ]
+    md = report.render_markdown([], [], [], len(rows), month_dist=distribution)
+    assert "| Invalid service date | 3 | 75.0% | n/a |" in md

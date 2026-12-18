@@ -596,24 +596,31 @@ class Pipeline:
         """Claims and share of the store per service month, oldest first, plus
         whether the month is the largest. Shows how generator-shaped the
         monthly views are (see docs/service-date-redistribution.md); the
-        service month concentration gate caps the largest share at 50%."""
+        service month concentration gate caps the largest share at 50%. Invalid
+        dates get a separate row and still count in the share denominator."""
         counts = Counter()
         days: dict[str, set[dt.date]] = {}
+        invalid = 0
         for row in self.load_store().values():
-            raw = row["service_date"] or ""
-            if raw:
-                counts[raw[:7]] += 1
             try:
-                day = parse_service_date(raw)
+                day = parse_service_date(row["service_date"])
             except ValueError:
-                continue  # the service-date gate reports invalid dates separately
-            days.setdefault(raw[:7], set()).add(day)
-        total = sum(counts.values())
-        biggest = max(counts.values()) if counts else 0
-        return [{"month": m, "claims": n, "share": round(n / total, 4), "largest": n == biggest,
-                 "dates_with_claims": len(days.get(m, ())),
-                 "calendar_days": calendar.monthrange(int(m[:4]), int(m[5:]))[1] if m in days else None}
-                for m, n in sorted(counts.items())]
+                invalid += 1
+                continue
+            month = day.isoformat()[:7]
+            counts[month] += 1
+            days.setdefault(month, set()).add(day)
+        total = sum(counts.values()) + invalid
+        biggest = max(counts.values(), default=0)
+        distribution = [{"month": m, "claims": n, "share": round(n / total, 4), "largest": n == biggest,
+                         "dates_with_claims": len(days[m]),
+                         "calendar_days": calendar.monthrange(int(m[:4]), int(m[5:]))[1]}
+                        for m, n in sorted(counts.items())]
+        if invalid:
+            distribution.append({"month": "Invalid service date", "claims": invalid,
+                                 "share": round(invalid / total, 4), "largest": False,
+                                 "dates_with_claims": 0, "calendar_days": None})
+        return distribution
 
     def store_summary(self) -> dict:
         """One-line facts about the whole store: claims, distinct members,
