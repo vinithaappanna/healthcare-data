@@ -1603,3 +1603,21 @@ def test_month_distribution_keeps_invalid_dates_out_of_valid_months(tmp_path, mo
     ]
     md = report.render_markdown([], [], [], len(rows), month_dist=distribution)
     assert "| Invalid service date | 3 | 75.0% | n/a |" in md
+
+
+def test_monthly_financials_reconcile_invalid_dates_outside_calendar_months(tmp_path, monkeypatch):
+    pipe = Pipeline(tmp_path / 'claims.csv')
+    assert pipe.ingest([
+        make_valid('CLM-VALID', service_date='2026-11-15', billed_amount=100, paid_amount=60),
+        make_valid('CLM-INVALID', service_date='2026-11-30', billed_amount=100, paid_amount=0,
+                   status='denied', denial_reason='duplicate claim'),
+    ])['added'] == 2
+    rows = pipe.load_store()
+    rows['CLM-INVALID']['service_date'] = '2026-11-31'
+    monkeypatch.setattr(pipe, 'load_store', lambda: rows)
+    valid, invalid = pipe.monthly_financials()
+    assert (valid['month'], valid['claims'], valid['billed'], valid['denied']) == ('2026-11', 1, 100, 0)
+    assert (invalid['month'], invalid['claims'], invalid['billed'], invalid['denied']) == ('Invalid service date', 1, 100, 1)
+    assert [r['month'] for r in pipe.monthly_trend()] == ['2026-11']
+    checks = [r for r in pipe.reconcile() if r['check'].endswith('monthly view')]
+    assert len(checks) == 5 and all(r['ok'] for r in checks)

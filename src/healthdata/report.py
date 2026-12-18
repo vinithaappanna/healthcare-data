@@ -10,6 +10,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.ticker import FuncFormatter
 
+from .pipeline import INVALID_SERVICE_MONTH
+
 
 MONTH_NOTE = ("Monthly counts here are shaped by the synthetic generator (daily batches spread service "
               "dates over the trailing 90 days; months before that are a sparse backfill), not evidence "
@@ -94,7 +96,9 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
     # rounded rate, avoid truncating products just below a whole count.
     denied = sum(m["denied"] if "denied" in m else round(m["denial_rate"] * m["claims"])
                  for m in monthly)
-    coverage = partial_month_note(monthly[-1]["month"], snapshot_date, latest_service_date) if monthly else ""
+    dated = [m for m in monthly if m["month"] != INVALID_SERVICE_MONTH]
+    invalid = sum(m["claims"] for m in monthly if m["month"] == INVALID_SERVICE_MONTH)
+    coverage = partial_month_note(dated[-1]["month"], snapshot_date, latest_service_date) if dated else ""
     lines = [
         "# Healthcare Data - claims pipeline report",
         "",
@@ -117,6 +121,9 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
             f"| {m['month']} | {m['claims']} | ${m['billed']:,.0f} | "
             f"${m['allowed']:,.0f} | ${m['paid']:,.0f} | {m['denial_rate']:.1%} |"
         )
+    if invalid:
+        lines += ["", f"Claims with invalid service dates ({invalid:,}) are included in the totals above "
+                  "but excluded from the monthly chart and trend."]
     if month_dist:
         lines += ["", "## Service-date distribution", "",
                   "Share of stored claims per service month. Generator-shaped: new batches spread dates over "
@@ -531,9 +538,9 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                              f"{len(g['claim_ids'])} | ${g['paid']:,.0f} |")
     if age_bands:
         lines += ["", "## Cost by age band", "", "![Average paid by age band](age_band_costs.png)"]
+    if dated:
+        lines += ["", "![Monthly billed vs paid](monthly_financials.png)"]
     lines += [
-        "",
-        "![Monthly billed vs paid](monthly_financials.png)",
         "",
         "![Denial reasons](denial_reasons.png)",
         "",
@@ -548,12 +555,14 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
 
 def plot_monthly_financials(monthly: list[dict], out_path, *, snapshot_date: dt.date | None = None,
                             latest_service_date: dt.date | None = None) -> bool:
+    invalid = sum(m["claims"] for m in monthly if m["month"] == INVALID_SERVICE_MONTH)
+    monthly = [m for m in monthly if m["month"] != INVALID_SERVICE_MONTH]
     if not monthly:
         return False
     months = [m["month"] for m in monthly]
     coverage = partial_month_note(months[-1], snapshot_date, latest_service_date)
     x = list(range(len(months)))
-    fig, ax = plt.subplots(figsize=(9, 4.4 if coverage else 4))
+    fig, ax = plt.subplots(figsize=(9, 4.7 if invalid else (4.4 if coverage else 4)))
     for field, color in (("billed", "C0"), ("paid", "C1")):
         amounts = [m[field] for m in monthly]
         n_solid = len(months) - bool(coverage)
@@ -569,6 +578,8 @@ def plot_monthly_financials(monthly: list[dict], out_path, *, snapshot_date: dt.
     title = "Monthly billed vs paid (synthetic, generator-shaped)\nMonths before the 90-day spread are sparse backfill"
     if coverage:
         title += f"\n* {coverage}. Do not compare with a full month."
+    if invalid:
+        title += f"\nExcluded from chart: {invalid:,} claims with invalid service dates"
     ax.set_title(title, fontsize=10)
     max_amount = max(m["billed"] for m in monthly)
     if max_amount >= 1_000_000:

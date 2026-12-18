@@ -24,6 +24,7 @@ FIELDNAMES = ["claim_id", "member_id", "plan_type", "age_band", "service_date",
 
 REQUIRED = ["claim_id", "member_id", "service_date", "billed_amount", "status"]
 VALID_STATUSES = {"paid", "denied", "adjusted"}
+INVALID_SERVICE_MONTH = "Invalid service date"
 
 
 def parse_service_date(value) -> dt.date:
@@ -617,7 +618,7 @@ class Pipeline:
                          "calendar_days": calendar.monthrange(int(m[:4]), int(m[5:]))[1]}
                         for m, n in sorted(counts.items())]
         if invalid:
-            distribution.append({"month": "Invalid service date", "claims": invalid,
+            distribution.append({"month": INVALID_SERVICE_MONTH, "claims": invalid,
                                  "share": round(invalid / total, 4), "largest": False,
                                  "dates_with_claims": 0, "calendar_days": None})
         return distribution
@@ -642,11 +643,18 @@ class Pipeline:
                 "origins": self.origin_counts()}
 
     def monthly_financials(self) -> list[dict]:
-        """Billed/allowed/paid totals, exact denied count and rounded rate per service month."""
+        """Financials by service month, with invalid dates in their own bucket.
+
+        Keep the bucket in this view so dollars and claim counts reconcile.
+        Time-series consumers should omit it.
+        """
         store = self.load_store()
         months: dict[str, dict] = {}
         for row in store.values():
-            month = row["service_date"][:7]
+            try:
+                month = parse_service_date(row["service_date"]).isoformat()[:7]
+            except ValueError:
+                month = INVALID_SERVICE_MONTH
             m = months.setdefault(month, {"month": month, "claims": 0,
                                           "billed": 0.0, "allowed": 0.0,
                                           "paid": 0.0, "denied": 0})
@@ -657,7 +665,7 @@ class Pipeline:
             if row["status"] == "denied":
                 m["denied"] += 1
         out = []
-        for month in sorted(months):
+        for month in sorted(months, key=lambda m: (m == INVALID_SERVICE_MONTH, m)):
             m = months[month]
             out.append({
                 "month": month,
@@ -2648,6 +2656,8 @@ class Pipeline:
         out = []
         prev = None
         for m in self.monthly_financials():
+            if m["month"] == INVALID_SERVICE_MONTH:
+                continue
             adjacent = prev is not None and index(m["month"]) - index(prev["month"]) == 1
             out.append({
                 "month": m["month"],

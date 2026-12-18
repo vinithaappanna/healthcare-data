@@ -244,3 +244,23 @@ def test_waterfall_chart_keeps_small_dollars_readable_at_different_scales(tmp_pa
         scale = 1 if billed < 1000 else 1000 if billed < 1e6 else 1e6
         tick = .2 if billed == .41 else 100 if scale == 1 else 2
         assert ax.xaxis.get_major_formatter()(tick) == expected_tick
+
+
+def test_monthly_financials_display_explains_invalid_date_bucket(tmp_path, monkeypatch):
+    from matplotlib.figure import Figure
+
+    invalid = dict(MONTHLY[0], month='Invalid service date', claims=2, billed=99999)
+    rows = [*MONTHLY, invalid]
+    dates = {'snapshot_date': dt.date(2026, 10, 15), 'latest_service_date': dt.date(2026, 10, 14)}
+    md = report.render_markdown(rows, [], [], 97, **dates)
+    assert '2026-10 is month to date' in md and '| Invalid service date | 2 | $99,999 |' in md
+    assert 'included in the totals above but excluded from the monthly chart and trend' in md
+    assert 'monthly_financials.png' not in report.render_markdown([invalid], [], [], 2)
+    assert not report.plot_monthly_financials([invalid], tmp_path / 'invalid.png')
+    def check(fig, *_args, **_kwargs):
+        ax, = fig.axes
+        assert [tick.get_text() for tick in ax.get_xticklabels()] == ['2026-09', '2026-10*']
+        assert 'Excluded from chart: 2 claims with invalid service dates' in ax.get_title()
+        assert ax.get_ylim()[1] < invalid['billed']
+    monkeypatch.setattr(Figure, 'savefig', check)
+    assert report.plot_monthly_financials(rows, tmp_path / 'mixed.png', **dates)
