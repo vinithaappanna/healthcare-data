@@ -216,3 +216,31 @@ def test_financials_coverage_labels_service_dates_without_asserting_completeness
     assert 'stop before month-end' in note('2028-02', dt.date(2028, 3, 1), dt.date(2028, 2, 28))
     assert not note('2028-02', dt.date(2028, 3, 1), dt.date(2028, 2, 29))
     assert 'month to date' in note('2028-02', dt.date(2028, 2, 29), dt.date(2028, 2, 29))
+
+
+def test_waterfall_chart_keeps_small_dollars_readable_at_different_scales(tmp_path, monkeypatch):
+    captured = {}
+    original = report.plt.subplots
+
+    def capture(*args, **kwargs):
+        fig, ax = original(*args, **kwargs)
+        captured["axis"] = ax
+        return fig, ax
+
+    monkeypatch.setattr(report.plt, "subplots", capture)
+    for billed, expected_total, expected_tick in ((0.41, "$0.41", "$0.2"),
+                                                   (350, "$350.00", "$100"),
+                                                   (3200, "$3.20k", "$2k"),
+                                                   (4_000_000, "$4.00M", "$2M")):
+        w = {"billed": billed, "denied_billed": .14, "network_discount": 0,
+             "member_share": 0, "plan_paid": billed - .14,
+             "shares": {"denied_billed": .14 / billed, "network_discount": 0,
+                        "member_share": 0, "plan_paid": (billed - .14) / billed}}
+        assert report.plot_dollar_waterfall(w, tmp_path / "scaled.png")
+        ax = captured["axis"]
+        assert expected_total in ax.get_xlabel()
+        assert ax.texts[0].get_text().startswith("$0.14 ")
+        assert all(text.get_position()[0] < ax.get_xlim()[1] for text in ax.texts)
+        scale = 1 if billed < 1000 else 1000 if billed < 1e6 else 1e6
+        tick = .2 if billed == .41 else 100 if scale == 1 else 2
+        assert ax.xaxis.get_major_formatter()(tick) == expected_tick

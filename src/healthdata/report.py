@@ -620,18 +620,29 @@ def plot_dollar_waterfall(w: dict, out_path) -> bool:
         return False
     parts = [("Denied billed", "denied_billed", "#a61e4d"), ("Network discount", "network_discount", "#868e96"),
              ("Member share", "member_share", "#f08c00"), ("Plan paid", "plan_paid", "#2b8a3e")]
+    billed = w["billed"]
+    scale, suffix = (1e6, "M") if billed >= 1e6 else (1e3, "k") if billed >= 1e3 else (1, "")
+
+    def display_amount(value):
+        if not suffix or (value and abs(value) < scale / 100):
+            return f"${value:,.2f}"
+        return f"${value / scale:,.2f}{suffix}"
+
     fig, ax = plt.subplots(figsize=(8, 3.6))
     left = 0.0
-    for i, (label, key, color) in enumerate(parts):
-        val = w[key] / 1e6
-        ax.barh(i, val, left=left, color=color)
-        ax.text(left + val + 0.05, i, f"\\${w[key] / 1e6:,.2f}M ({w['shares'][key]:.1%})", va="center", fontsize=8)
-        left += val
+    offset = billed / scale * 0.008
+    for i, (_, key, color) in enumerate(parts):
+        value = w[key] / scale
+        ax.barh(i, value, left=left, color=color)
+        ax.text(left + value + offset, i, f"{display_amount(w[key])} ({w['shares'][key]:.1%})",
+                va="center", fontsize=8)
+        left += value
     ax.set_yticks(range(len(parts)))
     ax.set_yticklabels([p[0] for p in parts])
     ax.invert_yaxis()
-    ax.set_xlim(0, w["billed"] / 1e6 * 1.3)
-    ax.set_xlabel("millions of dollars, cumulative (total billed \\${:,.2f}M)".format(w["billed"] / 1e6))
+    ax.set_xlim(0, max(left, billed / scale) * 1.3)
+    ax.xaxis.set_major_formatter(FuncFormatter(lambda value, _: f"${value:g}{suffix}" if value else "$0"))
+    ax.set_xlabel(f"Cumulative billed (USD; total {display_amount(billed)})")
     ax.set_title("Where billed dollars go (synthetic, illustrative)")
     fig.tight_layout()
     fig.savefig(out_path, dpi=120)
