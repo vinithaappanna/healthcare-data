@@ -426,16 +426,19 @@ def test_service_date_gaps_runs_busiest_and_empty(tmp_path):
     assert out["gaps"] == [{"start": "2026-10-05", "end": "2026-10-09", "days": 5},
                            {"start": "2026-10-02", "end": "2026-10-03", "days": 2}]
     assert out["busiest_day"] == {"day": "2026-10-01", "claims": 2}
-    assert pipe.service_date_gaps(top=1)["gaps"][0]["days"] == 5
+    capped = pipe.service_date_gaps(top=1)
+    assert len(capped["gaps"]) == 1 and capped["gaps"][0]["days"] == 5
+    assert capped["days_without_claims"] == 7 and capped["claims_without_valid_service_date"] == 0
 
 
 def test_service_date_gaps_empty_store_and_command(tmp_path, capsys):
     path = tmp_path / "g2.csv"
     pipe = Pipeline(path)
-    assert pipe.service_date_gaps() == {"days_covered": 0, "days_with_claims": 0, "gaps": [], "busiest_day": None}
+    assert pipe.service_date_gaps() == {"days_covered": 0, "days_with_claims": 0, "days_without_claims": 0,
+                                        "claims_without_valid_service_date": 0, "gaps": [], "busiest_day": None}
     pipe.ingest([make_valid("CLM-1", service_date="2026-10-01")])
     assert cli.main(["gaps"], store=path) == 0
-    assert "missed feed" in json.loads(capsys.readouterr().out)["note"]
+    assert "not enrollment or proof of completeness" in json.loads(capsys.readouterr().out)["note"]
 
 
 def test_repeat_denial_clustering_counts_and_expectation(tmp_path, capsys):
@@ -1097,3 +1100,14 @@ def test_roundcheck_requires_a_time_even_with_exact_claim_ids(tmp_path, capsys):
         log.write_text(json.dumps({'last_batch_at': stamp, 'batch': batch}))
         assert cli.main(['roundcheck'], store=path) == 0
         assert json.loads(capsys.readouterr().out)['ok']
+
+
+def test_service_date_gaps_counts_invalid_rows_and_handles_maximum_date(tmp_path, monkeypatch):
+    pipe = Pipeline(tmp_path / "g.csv")
+    dates = ["9999-12-29", "9999-12-31", "2026-02-30", "20261201", ""]
+    monkeypatch.setattr(pipe, "load_store", lambda: {i: {"service_date": d} for i, d in enumerate(dates)})
+    out = pipe.service_date_gaps()
+    assert out["claims_without_valid_service_date"] == 3
+    assert out["days_with_claims"] == 2 and out["days_without_claims"] == 1
+    assert out["gaps"] == [{"start": "9999-12-30", "end": "9999-12-30", "days": 1}]
+    assert out["busiest_day"] == {"day": "9999-12-29", "claims": 1}

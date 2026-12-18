@@ -266,8 +266,9 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
         return 0
     if args.cmd == "gaps":
         print(json.dumps({**pipe.service_date_gaps(),
-                          "note": "synthetic data; an empty day can mean a missed feed rather than a quiet day, "
-                                  "so treat gaps as a completeness prompt"}, indent=2))
+                          "note": "Synthetic data; the span is between first and last valid stored service dates, "
+                                  "not enrollment or proof of completeness. Only the longest gaps are listed; "
+                                  "the empty-date total includes shorter gaps."}, indent=2))
         return 0
     if args.cmd == "denialmatrix":
         print(json.dumps({**pipe.denial_rate_matrix(),
