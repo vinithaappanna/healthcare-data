@@ -309,8 +309,9 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
                                   "About 1 in 20 batches may be flagged by chance; a flag is a prompt to look, not a finding"}, indent=2))
         return 0
     if args.cmd == "trendtest":
-        print(json.dumps({**pipe.denial_trend_stratified(), "note": BATCH_MIX_NOTE + " Compare pooled with by_family: "
-                          "a pooled trend that vanishes within families comes from batch mix, not a time effect."}, indent=2))
+        print(json.dumps({**pipe.denial_trend_stratified(), "note": BATCH_MIX_NOTE + " The slope uses elapsed calendar months; omitted months preserve spacing. "
+                          "Claims with invalid service dates are excluded. Compare pooled with by_family: a weaker "
+                          "within-family trend may be consistent with batch mix, but does not prove why rates changed."}, indent=2))
         return 0
     if args.cmd == "originrates":
         print(json.dumps({**pipe.origin_family_rates(exact=args.exact), "note": BATCH_MIX_NOTE + " A small p-value here means the families "

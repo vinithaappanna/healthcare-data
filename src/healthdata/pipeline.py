@@ -1913,43 +1913,43 @@ class Pipeline:
 
     def denial_trend_test(self, min_claims: int = 30, family: str | None = None) -> dict:
         """Is the denial rate drifting up or down across service months?
-        Cochran-Armitage trend test with months scored 0, 1, 2... in calendar
-        order (months with fewer than `min_claims` claims are left out, which can
-        make the spacing uneven), plus the weighted slope in percentage points
-        per month. Two-sided p-value from the normal approximation. Returns
+        Cochran-Armitage trend test scored by elapsed calendar month, plus
+        the weighted slope in percentage points per calendar month. Invalid
+        service dates and months below `min_claims` are excluded; skipped
+        months keep their place on the calendar but add no observations. Two-sided p-value from the normal approximation. Returns
         {"months": n} with no statistic when fewer than three months qualify or
         nothing varies. Pass `family` ("generated", "regenerated", "other") to test
         within one origin family only. The pooled test mixes data origins that can
         have different base rates, so a pooled trend is a descriptive rate change,
         not a time effect; compare it with the per-family result
         (denial_trend_stratified). A trend test says nothing about why."""
-        months: dict[str, list[int]] = {}
+        months: dict[dt.date, list[int]] = {}
         for r in self.load_store().values():
-            m = (r["service_date"] or "")[:7]
+            try:
+                m = parse_service_date(r["service_date"]).replace(day=1)
+            except ValueError:
+                continue
             if family is not None and (self.origin_family(r.get("data_origin")) != family
                                        or self.outcome_selected(r.get("data_origin"))):
                 continue
-            if len(m) == 7:
-                c = months.setdefault(m, [0, 0])
-                c[0] += 1
-                c[1] += r["status"] == "denied"
+            c = months.setdefault(m, [0, 0])
+            c[0] += 1
+            c[1] += r["status"] == "denied"
         use = [(m, v[0], v[1]) for m, v in sorted(months.items()) if v[0] >= min_claims]
         total = sum(n for _, n, _ in use)
         denied = sum(d for _, _, d in use)
         if len(use) < 3 or denied in (0, total):
             return {"months": len(use)}
         p = denied / total
-        t = list(range(len(use)))
-        sn = sum(n * ti for (_, n, _), ti in zip(use, t))
-        stat = sum(ti * (d - n * p) for (_, n, d), ti in zip(use, t))
-        var = p * (1 - p) * (sum(n * ti * ti for (_, n, _), ti in zip(use, t)) - sn * sn / total)
-        z = stat / math.sqrt(var)
-        tbar = sn / total
+        first = use[0][0]
+        t = [12 * (month.year - first.year) + month.month - first.month for month, _, _ in use]
+        tbar = sum(n * ti for (_, n, _), ti in zip(use, t)) / total
         sxx = sum(n * (ti - tbar) ** 2 for (_, n, _), ti in zip(use, t))
-        sxy = sum(n * (ti - tbar) * (d / n - p) for (_, n, d), ti in zip(use, t))
-        return {"months": len(use), "first": use[0][0], "last": use[-1][0], "claims": total,
+        stat = sum((ti - tbar) * (d - n * p) for (_, n, d), ti in zip(use, t))
+        z = stat / math.sqrt(p * (1 - p) * sxx)
+        return {"months": len(use), "first": first.isoformat()[:7], "last": use[-1][0].isoformat()[:7], "claims": total,
                 "pooled_rate": round(p, 4), "z": round(z, 3), "p_value": round(math.erfc(abs(z) / math.sqrt(2)), 4),
-                "slope_pp_per_month": round(100 * sxy / sxx, 3)}
+                "slope_pp_per_month": round(100 * stat / sxx, 3)}
 
     def origin_family_rates(self, min_claims: int = 30, exact: bool = False) -> dict:
         """Denial rate per data-origin family with a 95% Wilson interval, and a

@@ -1111,3 +1111,18 @@ def test_service_date_gaps_counts_invalid_rows_and_handles_maximum_date(tmp_path
     assert out["days_with_claims"] == 2 and out["days_without_claims"] == 1
     assert out["gaps"] == [{"start": "9999-12-30", "end": "9999-12-30", "days": 1}]
     assert out["busiest_day"] == {"day": "9999-12-29", "claims": 1}
+
+
+def test_denial_trend_uses_calendar_spacing_and_ignores_invalid_dates(tmp_path, monkeypatch):
+    pipe = Pipeline(tmp_path / 'gap.csv')
+    # November to January crosses a year; months after November are 2 and 5 months later.
+    # The rate rises 2 percentage points per calendar month in the kept months.
+    buckets = [('2025-11-01', 100, 5), ('2025-12-01', 1, 1), ('2026-01-01', 100, 9),
+               ('2026-04-01', 100, 15), ('2026-02-30', 100, 100)]
+    rows = [{'service_date': month, 'status': 'denied' if i < denials else 'paid'}
+            for month, n, denials in buckets for i in range(n)]
+    monkeypatch.setattr(pipe, 'load_store', lambda: dict(enumerate(rows)))
+    out = pipe.denial_trend_test()
+    assert (out['months'], out['claims'], out['first'], out['last']) == (3, 300, '2025-11', '2026-04')
+    assert out['slope_pp_per_month'] == 2.0
+    assert out['z'] > 0
