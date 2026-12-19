@@ -1885,12 +1885,15 @@ class Pipeline:
         the month. `mixed` is True when the family shares across the listed
         months span more than 50 points for some family (the monthly rate then
         moves with batch mix, not only with time). Months under `min_claims`
-        are omitted. Historical rows are never altered; this only describes them."""
+        are omitted. Exclusion counts are disjoint: invalid dates first, then
+        outcome-selected tags, then claims in months below the volume floor."""
         cells: dict[str, dict[str, list[int]]] = {}
-        skipped = 0
+        skipped = invalid_dates = below_volume = 0
         for r in self.load_store().values():
-            m = (r["service_date"] or "")[:7]
-            if len(m) != 7:
+            try:
+                m = parse_service_date(r["service_date"]).isoformat()[:7]
+            except ValueError:
+                invalid_dates += 1
                 continue
             if self.outcome_selected(r.get("data_origin")):
                 skipped += 1
@@ -1902,6 +1905,7 @@ class Pipeline:
         for m in sorted(cells):
             n = sum(v[0] for v in cells[m].values())
             if n < min_claims:
+                below_volume += n
                 continue
             rows.append({"month": m, "claims": n,
                          "families": {f: {"claims": v[0], "share": round(v[0] / n, 4), "denial_rate": round(v[1] / v[0], 4)}
@@ -1909,7 +1913,9 @@ class Pipeline:
         fams = sorted({f for r in rows for f in r["families"]})
         mixed = any(max(r["families"].get(f, {}).get("share", 0.0) for r in rows)
                     - min(r["families"].get(f, {}).get("share", 0.0) for r in rows) > 0.5 for f in fams) if rows else False
-        return {"months": rows, "mixed": mixed, "excluded_outcome_selected": skipped}
+        return {"months": rows, "mixed": mixed, "min_claims": min_claims,
+                "excluded_invalid_service_date": invalid_dates, "excluded_outcome_selected": skipped,
+                "excluded_below_month_volume": below_volume}
 
     def denial_trend_test(self, min_claims: int = 30, family: str | None = None) -> dict:
         """Is the denial rate drifting up or down across service months?

@@ -318,7 +318,8 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
                           "differ in base rate, which is why pooled monthly rates are not read as time effects."}, indent=2))
         return 0
     if args.cmd == "originmix":
-        print(json.dumps({**pipe.origin_mix_by_month(), "note": BATCH_MIX_NOTE}, indent=2))
+        print(json.dumps({**pipe.origin_mix_by_month(), "note": BATCH_MIX_NOTE + " Exclusions are counted once: "
+                          "invalid service dates first, then tags assigned by denial outcome, then months below the volume floor."}, indent=2))
         return 0
     if args.cmd == "repeatdenials":
         print(json.dumps({**pipe.repeat_denial_clustering(),

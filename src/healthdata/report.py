@@ -136,14 +136,18 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
             star = " (largest)" if m["largest"] else ""
             span = f"{m['dates_with_claims']} / {m['calendar_days']}" if m.get("calendar_days") else "n/a"
             lines.append(f"| {m['month']}{star} | {m['claims']} | {m['share']:.1%} | {span} |")
-    if origin_mix and origin_mix.get("months"):
+    if origin_mix and (origin_mix.get("months") or any(origin_mix.get(k) for k in (
+            "excluded_invalid_service_date", "excluded_outcome_selected", "excluded_below_month_volume"))):
         lines += ["", "## Service months by data origin", "",
-                  "Claims and denial rate per month split by data-origin family (months under 30 claims omitted). "
+                  f"Claims and denial rate per month split by data-origin family (months under {origin_mix.get('min_claims', 30)} claims omitted). "
                   "Origins differ in base rate, so a change in a monthly rate can come from the mix of batches "
                   "rather than from time. " + ("The mix shifts a lot across these months. " if origin_mix.get("mixed") else "")
                   + "Historical rows are preserved as ingested.", "",
+                  f"Excluded claims: {origin_mix.get('excluded_invalid_service_date', 0):,} with invalid service dates, "
+                  f"{origin_mix.get('excluded_outcome_selected', 0):,} tagged based on denial outcome, and "
+                  f"{origin_mix.get('excluded_below_month_volume', 0):,} in months below the volume floor.", "",
                   "| Month | Origin family | Claims | Share of month | Denial rate |", "| --- | --- | ---: | ---: | ---: |"]
-        for m in origin_mix["months"]:
+        for m in origin_mix.get("months", []):
             for fam, v in m["families"].items():
                 lines.append(f"| {m['month']} | {fam} | {v['claims']} | {v['share']:.1%} | {v['denial_rate']:.1%} |")
     if diagnoses:

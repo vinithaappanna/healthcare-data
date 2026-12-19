@@ -566,7 +566,9 @@ def test_origin_family_mapping_and_unmixed_store(tmp_path):
     assert [f(None), f(""), f("generated"), f("regenerated-2026-11-21+2026-11-22"), f("x")] == \
         ["generated", "generated", "generated", "regenerated", "other"]
     pipe = Pipeline(tmp_path / "um.csv")
-    assert pipe.origin_mix_by_month() == {"months": [], "mixed": False, "excluded_outcome_selected": 0}
+    assert pipe.origin_mix_by_month() == {"months": [], "mixed": False, "min_claims": 30,
+                                          "excluded_outcome_selected": 0, "excluded_invalid_service_date": 0,
+                                          "excluded_below_month_volume": 0}
     pipe.ingest([make_valid(f"CLM-U{i:03d}", member_id=f"MBR-{i:04d}", service_date="2026-10-10") for i in range(40)])
     assert pipe.origin_mix_by_month()["mixed"] is False
 
@@ -1126,3 +1128,20 @@ def test_denial_trend_uses_calendar_spacing_and_ignores_invalid_dates(tmp_path, 
     assert (out['months'], out['claims'], out['first'], out['last']) == (3, 300, '2025-11', '2026-04')
     assert out['slope_pp_per_month'] == 2.0
     assert out['z'] > 0
+
+
+def test_origin_mix_exclusions_are_disjoint_and_explained(tmp_path, monkeypatch):
+    from healthdata import report
+
+    pipe = Pipeline(tmp_path / 'origins.csv')
+    dates = [('2026-11-30', 'generated'), ('2026-11-30', 'generated'), ('2026-12-01', 'generated'),
+             ('2026-11-30', 'regenerated-2026-11-22'), ('2026-11-31', 'regenerated-2026-11-22')]
+    rows = {i: {'service_date': date, 'data_origin': tag, 'status': 'denied'} for i, (date, tag) in enumerate(dates)}
+    monkeypatch.setattr(pipe, 'load_store', lambda: rows)
+    mix = pipe.origin_mix_by_month(min_claims=2)
+    assert [(r['month'], r['claims']) for r in mix['months']] == [('2026-11', 2)]
+    assert [mix[k] for k in ('excluded_invalid_service_date', 'excluded_outcome_selected', 'excluded_below_month_volume')] == [1, 1, 1]
+    note = '1 with invalid service dates, 1 tagged based on denial outcome, and 1 in months below the volume floor'
+    md = report.render_markdown([], [], [], len(rows), origin_mix=mix)
+    assert note in md and 'months under 2 claims omitted' in md
+    assert 'Excluded claims:' in report.render_markdown([], [], [], len(rows), origin_mix=pipe.origin_mix_by_month())
