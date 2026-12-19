@@ -1122,23 +1122,26 @@ class Pipeline:
         """Plan/month cells whose denial rate differs from the overall rate by
         at least `z` binomial standard errors. A statistical screen for where
         to look first, not proof of anything; synthetic data, illustrative.
-        Cells with fewer than `min_claims` claims are skipped. Sorted by |z|."""
-        import math
-
-        rows = list(self.load_store().values())
-        if not rows:
-            return []
-        overall = sum(r["status"] == "denied" for r in rows) / len(rows)
-        if overall in (0.0, 1.0):
-            return []
+        Invalid service dates are excluded from both cells and the benchmark.
+        Cells with fewer than `min_claims` claims are not screened but still
+        contribute to the benchmark. Sorted by |z|."""
         cells: dict[tuple[str, str], list[int]] = {}
-        for r in rows:
-            c = cells.setdefault((r["plan_type"] or "Unknown", (r["service_date"] or "")[:7]), [0, 0])
+        for r in self.load_store().values():
+            try:
+                month = parse_service_date(r["service_date"]).isoformat()[:7]
+            except ValueError:
+                continue
+            c = cells.setdefault((r["plan_type"] or "Unknown", month), [0, 0])
             c[0] += 1
             c[1] += r["status"] == "denied"
+        total = sum(n for n, _ in cells.values())
+        denied = sum(d for _, d in cells.values())
+        if denied in (0, total):
+            return []
+        overall = denied / total
         out = []
         for (plan, month), (n, d) in cells.items():
-            if n < min_claims or not month:
+            if n < min_claims:
                 continue
             se = math.sqrt(overall * (1 - overall) / n)
             score = (d / n - overall) / se

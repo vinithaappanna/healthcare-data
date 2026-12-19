@@ -296,7 +296,7 @@ def test_outlier_section_renders_both_states():
     md = report.render_markdown([], [], [], 0, outliers=[
         {"plan": "HMO", "month": "2026-10", "claims": 100, "denial_rate": 0.4,
          "overall_rate": 0.1, "z": 5.2}])
-    assert "| HMO | 2026-10 | 100 | 40.0% | 10.0% | +5.20 |" in md and "not a finding" in md
+    assert "| HMO | 2026-10 | 100 | 40.0% | 10.0% | +5.20 |" in md and "Flags are prompts to investigate, not findings" in md
     assert "No plan/month cells" in report.render_markdown([], [], [], 0, outliers=[])
 
 
@@ -1645,3 +1645,15 @@ def test_summary_and_monthly_views_require_valid_calendar_dates(tmp_path, monkey
     summary = pipe.store_summary()
     assert (summary['months'], summary['first_month'], summary['last_month']) == (0, None, None)
     assert summary['claims_with_invalid_service_date'] == 3
+
+
+def test_denial_screen_excludes_invalid_dates_from_both_cells_and_benchmark(tmp_path, monkeypatch):
+    pipe = Pipeline(tmp_path / 'claims.csv')
+    fixtures = [('PPO', '2026-11-25', 50, 5), ('PPO', '2026-11-31', 20, 20),
+                ('HMO', '2026-11-25', 50, 25), ('EPO', '2026-12-01', 5, 5)]
+    rows = [{'plan_type': plan, 'service_date': date, 'status': 'denied' if i < denials else 'paid'}
+            for plan, date, n, denials in fixtures for i in range(n)]
+    monkeypatch.setattr(pipe, 'load_store', lambda: dict(enumerate(rows)))
+    results = pipe.denial_rate_outliers(z=0)
+    assert {r['plan']: (r['claims'], r['denial_rate']) for r in results} == {'PPO': (50, .1), 'HMO': (50, .5)}
+    assert all(r['overall_rate'] == round(35 / 105, 4) for r in results)

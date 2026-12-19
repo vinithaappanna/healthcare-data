@@ -296,8 +296,10 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
             lines.append(f"| {r['status']} | {r['claims']} | {r['priced']} | {r['paid_to_allowed']:.1%} | {r['allowed_to_billed']:.1%} |")
     if outliers is not None:
         lines += ["", "## Denial-rate outliers (plan x month)", "",
-                  "Cells whose denial rate is at least 2 standard errors from the overall rate "
-                  "(cells under 20 claims skipped). A statistical screen on synthetic data, not a finding. " + MONTH_NOTE]
+                  "Cells whose denial rate is at least 2 binomial standard errors from the rate across all claims with valid "
+                  "service dates. Cells under 20 claims contribute to that overall rate but are not screened. "
+                  "The screen treats claims as independent and does not adjust for testing many cells. "
+                  "Flags are prompts to investigate, not findings. " + MONTH_NOTE]
         if outliers:
             lines += ["", "| Plan | Month | Claims | Denial rate | Overall | z |",
                       "| --- | --- | ---: | ---: | ---: | ---: |"]
