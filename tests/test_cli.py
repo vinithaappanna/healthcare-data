@@ -1145,3 +1145,19 @@ def test_origin_mix_exclusions_are_disjoint_and_explained(tmp_path, monkeypatch)
     md = report.render_markdown([], [], [], len(rows), origin_mix=mix)
     assert note in md and 'months under 2 claims omitted' in md
     assert 'Excluded claims:' in report.render_markdown([], [], [], len(rows), origin_mix=pipe.origin_mix_by_month())
+
+
+def test_arrivals_splits_returning_members_at_real_calendar_boundaries(tmp_path, monkeypatch):
+    pipe = Pipeline(tmp_path / 'arrivals.csv')
+    claims = [('A', '2026-11-30'), ('B', '2026-12-15'), ('B', '2027-01-05'), ('A', '2027-01-06'),
+              ('C', '2027-01-07'), ('C', '2026-11-31'), ('D', '20261205'), ('C', '2027-03-07')]
+    rows = dict(enumerate({'member_id': member, 'service_date': day} for member, day in claims))
+    monkeypatch.setattr(pipe, 'load_store', lambda: dict(reversed(list(rows.items()))))
+    out = pipe.member_arrivals_by_month()
+    assert out['skipped_rows'] == 2
+    results = {r['month']: r for r in out['months']}
+    assert results['2027-01']['active_members'] == 3 and results['2027-01']['new_members'] == 1
+    assert (results['2027-01']['also_seen_previous_month'], results['2027-01']['returning_after_gap']) == (1, 1)
+    # February contains no claims at all, so January is not March's preceding calendar month.
+    assert (results['2027-03']['also_seen_previous_month'], results['2027-03']['returning_after_gap']) == (0, 1)
+    assert all(r['also_seen_previous_month'] + r['returning_after_gap'] == r['returning_members'] for r in results.values())

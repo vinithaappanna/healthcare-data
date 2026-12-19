@@ -938,22 +938,24 @@ class Pipeline:
     def member_arrivals_by_month(self) -> dict:
         """Per service month: active members (at least one claim that month),
         how many of them have their first claim in the store that month (new)
-        and how many appeared in an earlier month (returning). The first month
+        and how many appeared in an earlier month (returning). Split returning
+        members between those with a claim in the preceding calendar month
+        and those seen again after at least one calendar month with no claim.
+        The first month
         in the store is all new by construction, so it is listed but flagged
         `first_month`. Rows with an unparseable service date or blank member
         are skipped (counted in skipped_rows). 'New' means first seen in this
         store, not newly enrolled: the store is a sample with a fixed window,
         so it is a coverage view and not a measure of enrollment or churn.
         Synthetic data."""
-        import datetime as _dt
-        first: dict[str, str] = {}
-        active: dict[str, set] = {}
+        first: dict[str, dt.date] = {}
+        active: dict[dt.date, set[str]] = {}
         skipped = 0
         for r in self.load_store().values():
             m = (r["member_id"] or "").strip()
             try:
-                month = _dt.date.fromisoformat(r["service_date"]).strftime("%Y-%m")
-            except (ValueError, TypeError):
+                month = parse_service_date(r["service_date"]).replace(day=1)
+            except ValueError:
                 skipped += 1
                 continue
             if not m:
@@ -964,11 +966,19 @@ class Pipeline:
                 first[m] = month
         months = sorted(active)
         rows = []
+        prior_index = None
+        prior_active: set[str] = set()
         for i, month in enumerate(months):
             new = sum(first[m] == month for m in active[month])
             n = len(active[month])
-            rows.append({"month": month, "active_members": n, "new_members": new, "returning_members": n - new,
+            returning = n - new
+            index = month.year * 12 + month.month
+            consecutive = len(active[month] & prior_active) if prior_index == index - 1 else 0
+            rows.append({"month": month.isoformat()[:7], "active_members": n, "new_members": new,
+                         "returning_members": returning, "also_seen_previous_month": consecutive,
+                         "returning_after_gap": returning - consecutive,
                          "new_share": round(new / n, 4), "first_month": i == 0})
+            prior_index, prior_active = index, active[month]
         return {"months": rows, "skipped_rows": skipped}
 
     def denials_by_weekday(self, min_claims: int = 30) -> list[dict]:

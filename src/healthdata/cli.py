@@ -381,8 +381,10 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
         return 0
     if args.cmd == "arrivals":
         print(json.dumps({**pipe.member_arrivals_by_month(),
-                          "note": "new means first seen in this store, not newly enrolled; the store is a sample with a fixed window and "
-                                  "the first month is all new by construction. A coverage view, not enrollment or churn. In this store the months before 2026-08 hold few members and almost no returning ones, and the later months hold far more; that pattern comes from how the synthetic batches were built (member pools and redistributed service dates), not from member behavior. Synthetic data"}, indent=2))
+                          "note": "New means first seen in this store, not newly enrolled. The first month is all new by construction. "
+                                  "Returning members either had a stored claim the previous calendar month or returned after a gap. "
+                                  "A gap means no stored claim, not a lapse in care or coverage. This synthetic view is shaped by "
+                                  "the generator's member pools and service dates; it is not enrollment or churn."}, indent=2))
         return 0
     if args.cmd == "sameday":
         print(json.dumps({**pipe.same_day_claims(),
