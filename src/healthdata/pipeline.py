@@ -625,16 +625,23 @@ class Pipeline:
 
     def store_summary(self) -> dict:
         """One-line facts about the whole store: claims, distinct members,
-        months covered (by service date), billed/paid totals, denial rate and
-        the data_origin split. Empty store returns zeros with an empty origin
-        map."""
+        months with valid service dates, billed/paid totals, denial rate and
+        the data_origin split. Invalid dates do not change store-wide totals."""
         store = self.load_store()
         n = len(store)
         denied = sum(1 for r in store.values() if r["status"] == "denied")
-        months = sorted({(r["service_date"] or "")[:7] for r in store.values()} - {""})
+        valid_months = set()
+        invalid_dates = 0
+        for r in store.values():
+            try:
+                valid_months.add(parse_service_date(r["service_date"]).isoformat()[:7])
+            except ValueError:
+                invalid_dates += 1
+        months = sorted(valid_months)
         return {"claims": n,
                 "members": len({r["member_id"] for r in store.values()}),
                 "months": len(months),
+                "claims_with_invalid_service_date": invalid_dates,
                 "first_month": months[0] if months else None,
                 "last_month": months[-1] if months else None,
                 "billed": round(sum(float(r["billed_amount"] or 0) for r in store.values()), 2),
@@ -688,11 +695,15 @@ class Pipeline:
         """Per service month: denied claims and the leading denial reason with
         its share of that month's denials. Months with fewer than min_denials
         denials are omitted (shares on tiny counts mislead). Ties break by
-        reason name. Synthetic, illustrative."""
+        reason name. Invalid service dates are excluded. Synthetic, illustrative."""
         months: dict[str, Counter] = {}
         for r in self.load_store().values():
             if r["status"] == "denied" and r["denial_reason"]:
-                months.setdefault(r["service_date"][:7], Counter())[r["denial_reason"]] += 1
+                try:
+                    month = parse_service_date(r["service_date"]).isoformat()[:7]
+                except ValueError:
+                    continue
+                months.setdefault(month, Counter())[r["denial_reason"]] += 1
         out = []
         for month in sorted(months):
             c = months[month]
@@ -1013,8 +1024,9 @@ class Pipeline:
         parseable service date are skipped. Synthetic data."""
         months: dict[str, dict] = {}
         for r in self.load_store().values():
-            m = (r.get("service_date") or "")[:7]
-            if len(m) != 7 or m[4] != "-":
+            try:
+                m = parse_service_date(r["service_date"]).isoformat()[:7]
+            except ValueError:
                 continue
             a = months.setdefault(m, {"members": set(), "paid": 0.0, "claims": 0})
             a["members"].add(r["member_id"])

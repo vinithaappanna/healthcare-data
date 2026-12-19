@@ -1621,3 +1621,27 @@ def test_monthly_financials_reconcile_invalid_dates_outside_calendar_months(tmp_
     assert [r['month'] for r in pipe.monthly_trend()] == ['2026-11']
     checks = [r for r in pipe.reconcile() if r['check'].endswith('monthly view')]
     assert len(checks) == 5 and all(r['ok'] for r in checks)
+
+
+def test_summary_and_monthly_views_require_valid_calendar_dates(tmp_path, monkeypatch):
+    pipe = Pipeline(tmp_path / 'claims.csv')
+    assert pipe.ingest([
+        make_valid('CLM-1', service_date='2026-11-15', billed_amount=100, paid_amount=60),
+        make_valid('CLM-2', service_date='2026-11-30', billed_amount=100, paid_amount=0,
+                   status='denied', denial_reason='duplicate claim'),
+        make_valid('CLM-3', service_date='2026-12-10', billed_amount=100, paid_amount=60),
+    ])['added'] == 3
+    rows = pipe.load_store()
+    rows['CLM-2']['service_date'] = '2026-11-31'
+    rows['CLM-3']['service_date'] = '20261210'
+    monkeypatch.setattr(pipe, 'load_store', lambda: rows)
+    summary = pipe.store_summary()
+    assert (summary['months'], summary['first_month'], summary['last_month']) == (1, '2026-11', '2026-11')
+    assert (summary['claims'], summary['claims_with_invalid_service_date'], summary['paid']) == (3, 2, 120.0)
+    assert pipe.denial_reasons_by_month(min_denials=1) == []
+    month, = pipe.paid_per_active_member_by_month(min_members=1)
+    assert (month['month'], month['claims'], month['paid']) == ('2026-11', 1, 60.0)
+    rows['CLM-1']['service_date'] = ''
+    summary = pipe.store_summary()
+    assert (summary['months'], summary['first_month'], summary['last_month']) == (0, None, None)
+    assert summary['claims_with_invalid_service_date'] == 3

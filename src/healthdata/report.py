@@ -187,7 +187,8 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                          f"${st['billed']:,.0f} | ${st['paid']:,.0f} |")
     if reasons_by_month:
         lines += ["", "## Leading denial reason by month", "",
-                  "Months with fewer than 10 denials are omitted. Most synthetic claims fall in the latest service month, so older months are sparse. Synthetic data.", "",
+                  "Counts include denied claims with a recorded reason and a valid service date. Months with fewer than 10 "
+                  "such records are omitted. The synthetic generator shapes service-month volumes; older backfill is sparse.", "",
                   "| Month | Denials | Leading reason | Share of denials |",
                   "| --- | ---: | --- | ---: |"]
         for m in reasons_by_month:

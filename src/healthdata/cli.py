@@ -329,7 +329,8 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     if args.cmd == "pam":
         print(json.dumps({"months": pipe.paid_per_active_member_by_month(),
                           "note": "synthetic data; no enrollment table, so this is paid per member with a claim, "
-                                  "not true PMPM, and recent months may be incomplete. " + BATCH_MIX_NOTE}, indent=2))
+                                  "not true PMPM. Claims with invalid service dates are excluded, and recent months "
+                                  "may be incomplete. " + BATCH_MIX_NOTE}, indent=2))
         return 0
     if args.cmd == "dxintervals":
         print(json.dumps({"diagnoses": pipe.diagnosis_denial_intervals(),
