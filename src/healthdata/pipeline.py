@@ -913,12 +913,17 @@ class Pipeline:
         """Claim-level concentration of paid dollars: among claims with a
         positive finite paid amount, the share of paid dollars held by the top
         1%, 5% and 10% of those claims (at least one claim each), plus the
-        largest single claim's share. memberconc measures concentration across
+        largest single claim's share. Tiers report the actual fraction used
+        after rounding down to whole claims (minimum one), the smallest included
+        payment, and how many claims tied at that amount but fell outside the tier.
+        Equal amounts at the boundary make no difference to the paid-dollar share.
+        memberconc measures concentration across
         members; this measures it across claims, which is the view a stop-loss
         or large-claim review looks at. Denied, zero-paid, blank and
         non-numeric paid amounts are skipped. Returns {"claims": n} only below
         `min_claims`. Synthetic data: the pattern reflects the generator."""
-        import math
+        if any(isinstance(f, bool) or not isinstance(f, (int, float)) or not 0 < f <= 1 for f in fractions):
+            raise ValueError("top fractions must be numbers greater than zero and at most one")
         vals = []
         for r in self.load_store().values():
             try:
@@ -928,11 +933,21 @@ class Pipeline:
             if r["status"] != "denied" and math.isfinite(v) and v > 0:
                 vals.append(v)
         n, grand = len(vals), sum(vals)
-        if n < min_claims:
+        if not n or n < min_claims:
             return {"claims": n}
         vals.sort(reverse=True)
-        tops = [{"top_fraction": f, "claims": max(1, int(n * f)),
-                 "share_of_paid": round(sum(vals[:max(1, int(n * f))]) / grand, 4)} for f in fractions]
+        tops = []
+        for fraction in fractions:
+            k = max(1, int(n * Decimal(str(fraction))))
+            cutoff = vals[k - 1]
+            tied_outside = 0
+            for i in range(k, n):
+                if vals[i] != cutoff:
+                    break
+                tied_outside += 1
+            tops.append({"top_fraction": fraction, "claims": k, "actual_fraction": round(k / n, 6),
+                         "minimum_paid_in_tier": cutoff, "cutoff_ties_excluded": tied_outside,
+                         "share_of_paid": round(sum(vals[:k]) / grand, 4)})
         return {"claims": n, "paid_total": round(grand, 2), "tops": tops, "largest_claim_share": round(vals[0] / grand, 4)}
 
     def member_arrivals_by_month(self) -> dict:

@@ -1161,3 +1161,24 @@ def test_arrivals_splits_returning_members_at_real_calendar_boundaries(tmp_path,
     # February contains no claims at all, so January is not March's preceding calendar month.
     assert (results['2027-03']['also_seen_previous_month'], results['2027-03']['returning_after_gap']) == (0, 1)
     assert all(r['also_seen_previous_month'] + r['returning_after_gap'] == r['returning_members'] for r in results.values())
+
+
+def test_claim_concentration_shows_real_tier_size_and_payments_tied_at_cutoff(tmp_path, monkeypatch):
+    import pytest
+
+    pipe = Pipeline(tmp_path / 'claims.csv')
+    rows = [{'paid_amount': x, 'status': 'paid'} for x in [100, 10, 10, 10, 10, 1, 1]]
+    monkeypatch.setattr(pipe, 'load_store', lambda: dict(enumerate(rows)))
+    out = pipe.claim_paid_concentration((.01, .5, 1), min_claims=1)
+    assert out['tops'][0] == {'top_fraction': .01, 'claims': 1, 'actual_fraction': .142857,
+                              'minimum_paid_in_tier': 100, 'cutoff_ties_excluded': 0, 'share_of_paid': .7042}
+    middle, full = out['tops'][1:]
+    assert (middle['claims'], middle['actual_fraction'], middle['minimum_paid_in_tier'], middle['cutoff_ties_excluded']) == (3, .428571, 10, 2)
+    assert full['claims'] == 7 and full['cutoff_ties_excluded'] == 0 and full['share_of_paid'] == 1
+    for invalid in (0, 1.01, float('nan'), True, '0.5'):
+        with pytest.raises(ValueError, match='top fractions'):
+            pipe.claim_paid_concentration((invalid,))
+    many = {i: {'paid_amount': 2, 'status': 'paid'} for i in range(100)}
+    monkeypatch.setattr(pipe, 'load_store', lambda: many)
+    tier, = pipe.claim_paid_concentration((.29,))['tops']
+    assert tier['claims'] == 29  # binary floats can turn 100 * .29 into 28.999...

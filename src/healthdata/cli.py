@@ -376,8 +376,9 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
         return 0
     if args.cmd == "claimconc":
         print(json.dumps({**pipe.claim_paid_concentration(),
-                          "note": "synthetic data; paid dollars across paid claims in this dataset (denied and zero-paid claims "
-                                  "excluded), not a statement about any real population"}, indent=2))
+                          "note": "Synthetic only: positive paid dollars on non-denied claims. Each tier rounds down to whole claims "
+                                  "(minimum one) and gives the actual fraction and payment cutoff. Swapping equal-paid "
+                                  "claims at the cutoff does not change the dollar share."}, indent=2))
         return 0
     if args.cmd == "arrivals":
         print(json.dumps({**pipe.member_arrivals_by_month(),
