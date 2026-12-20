@@ -198,8 +198,8 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     if args.cmd == "memberspan":
         print(json.dumps({**pipe.member_service_spans(),
                           "note": "spans are censored by the store window: first and last claims here are not "
-                                  "necessarily a member's first or last ever, so short spans dominate by construction. "
-                                  "Synthetic data"}, indent=2))
+                                  "necessarily a member's first or last ever. A span of zero can mean several claims on one service date. "
+                                  "This synthetic view does not measure continuous care or enrollment."}, indent=2))
         return 0
     if args.cmd == "codemix":
         print(json.dumps({"procedures": pipe.procedure_diagnosis_mix(),

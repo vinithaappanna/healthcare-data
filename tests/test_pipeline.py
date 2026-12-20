@@ -1180,7 +1180,8 @@ def test_member_service_spans_buckets_and_math(tmp_path):
 
 def test_member_service_spans_empty_store(tmp_path):
     pipe = Pipeline(tmp_path / "claims.csv")
-    assert pipe.member_service_spans() == {"members": 0, "buckets": []}
+    assert pipe.member_service_spans() == {"members": 0, "buckets": [], "skipped_rows": 0,
+                                           "single_day": {"single_claim": 0, "multiple_same_day_claims": 0}}
 
 
 def test_procedure_diagnosis_mix_shares_and_order(tmp_path):
@@ -1657,3 +1658,16 @@ def test_denial_screen_excludes_invalid_dates_from_both_cells_and_benchmark(tmp_
     results = pipe.denial_rate_outliers(z=0)
     assert {r['plan']: (r['claims'], r['denial_rate']) for r in results} == {'PPO': (50, .1), 'HMO': (50, .5)}
     assert all(r['overall_rate'] == round(35 / 105, 4) for r in results)
+
+
+def test_member_span_splits_single_day_claim_counts_and_rejects_invalid_rows(tmp_path, monkeypatch):
+    pipe = Pipeline(tmp_path / 'spans.csv')
+    entries = [('A', '2026-10-01'), ('B', '2026-11-02'), ('B', '2026-11-02'), ('B', '20261103'),
+               ('C', '2026-11-05'), ('C', '2026-11-06'), (' ', '2026-11-06'), ('D', '2026-11-31')]
+    monkeypatch.setattr(pipe, 'load_store', lambda: dict(enumerate(
+        {'member_id': m, 'service_date': d} for m, d in entries)))
+    out = pipe.member_service_spans()
+    assert out['members'] == 3 and out['skipped_rows'] == 3
+    assert out['single_day'] == {'single_claim': 1, 'multiple_same_day_claims': 1}
+    assert next(r['members'] for r in out['buckets'] if r['span'] == 'single day') == sum(out['single_day'].values())
+    assert out['max_span_days'] == 1

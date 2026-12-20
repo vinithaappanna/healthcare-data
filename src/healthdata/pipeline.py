@@ -2585,29 +2585,40 @@ class Pipeline:
         and max. Every span is censored by the store window: a member's first
         claim here may not be their first claim ever, and the newest members
         have had little time to span, so short spans dominate by construction.
-        Rows with an unparseable service date are skipped. Synthetic data."""
-        import datetime as _dt
+        Single-day members are split by one claim vs multiple claims that day.
+        Claims with invalid service dates or blank member IDs are counted separately."""
         import statistics
-        first: dict[str, _dt.date] = {}
-        last: dict[str, _dt.date] = {}
+        first: dict[str, dt.date] = {}
+        last: dict[str, dt.date] = {}
+        volume: Counter = Counter()
+        skipped_rows = 0
         for r in self.load_store().values():
             try:
-                d = _dt.date.fromisoformat(r["service_date"])
-            except (ValueError, TypeError):
+                d = parse_service_date(r["service_date"])
+            except ValueError:
+                skipped_rows += 1
                 continue
-            m = r["member_id"]
+            m = (r["member_id"] or "").strip()
+            if not m:
+                skipped_rows += 1
+                continue
+            volume[m] += 1
             if m not in first or d < first[m]:
                 first[m] = d
             if m not in last or d > last[m]:
                 last[m] = d
         spans = [(last[m] - first[m]).days for m in first]
+        single_claim = sum(n == 1 for n in volume.values())
+        single_day_counts = {"single_claim": single_claim,
+                             "multiple_same_day_claims": spans.count(0) - single_claim}
+        coverage = {"skipped_rows": skipped_rows, "single_day": single_day_counts}
         if not spans:
-            return {"members": 0, "buckets": []}
+            return {"members": 0, "buckets": [], **coverage}
         bands = [("single day", lambda s: s == 0), ("1-30 days", lambda s: 1 <= s <= 30),
                  ("31-90 days", lambda s: 31 <= s <= 90), ("91-180 days", lambda s: 91 <= s <= 180),
                  ("181+ days", lambda s: s >= 181)]
         total = len(spans)
-        return {"members": total, "median_span_days": statistics.median(spans), "max_span_days": max(spans),
+        return {"members": total, **coverage, "median_span_days": statistics.median(spans), "max_span_days": max(spans),
                 "buckets": [{"span": name, "members": sum(1 for s in spans if pred(s)),
                              "share": round(sum(1 for s in spans if pred(s)) / total, 4)}
                             for name, pred in bands]}
