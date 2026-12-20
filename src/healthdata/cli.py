@@ -220,9 +220,10 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
         return 0
     if args.cmd == "firstclaim":
         print(json.dumps({**pipe.first_claim_denial(),
-                          "note": "first means first in this store, not first ever. A 'duplicate claim' denial needs an earlier claim, "
-                                  "so those denials fall on later claims by construction; the second block leaves them out. "
-                                  "Two-sided two-proportion z-test, descriptive screen on synthetic data, not a finding about members"}, indent=2))
+                          "note": "First means earliest service date in this store, then claim ID for ties. ID order does not establish "
+                                  "which claim happened first within a day. The second view removes duplicate-claim denials from "
+                                  "the numerator only. Its z-test treats claims as independent; repeat claims by member can make "
+                                  "the p-value misleading. Synthetic diagnostic, not a finding about members."}, indent=2))
         return 0
     if args.cmd == "codeconc":
         print(json.dumps({**pipe.code_concentration(),

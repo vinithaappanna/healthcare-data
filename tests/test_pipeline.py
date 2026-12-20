@@ -1671,3 +1671,18 @@ def test_member_span_splits_single_day_claim_counts_and_rejects_invalid_rows(tmp
     assert out['single_day'] == {'single_claim': 1, 'multiple_same_day_claims': 1}
     assert next(r['members'] for r in out['buckets'] if r['span'] == 'single day') == sum(out['single_day'].values())
     assert out['max_span_days'] == 1
+
+
+def test_first_claim_diagnostic_discloses_same_date_ties_without_imputing_order(tmp_path, monkeypatch):
+    pipe = Pipeline(tmp_path / 'first.csv')
+    entries = [('C', '2026-11-01', 'paid'), ('A', '2026-11-01', 'denied'), ('B', '2026-11-01', 'paid'),
+               ('D', '2026-11-02', 'paid'), ('E', '20261103', 'denied')]
+    rows = {i: {'claim_id': i, 'service_date': day, 'member_id': 'M1', 'status': status,
+                'denial_reason': 'duplicate claim' if status == 'denied' else ''} for i, day, status in entries}
+    monkeypatch.setattr(pipe, 'load_store', lambda: rows)
+    result = pipe.first_claim_denial()
+    assert (result['first_claims'], result['later_claims'], result['skipped_rows']) == (1, 3, 1)
+    assert (result['members_with_first_date_ties'], result['later_claims_on_first_date']) == (1, 2)
+    assert result['all_denials']['first_denied'] == 1
+    assert result['excluding_duplicate_claim_denials']['first_denied'] == 0
+    assert Pipeline(tmp_path / 'empty.csv').first_claim_denial()['all_denials']['first_rate'] is None

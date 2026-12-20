@@ -2271,38 +2271,41 @@ class Pipeline:
                               for k, v in sorted(by_reason.items(), key=lambda kv: (-kv[1][0], kv[0])) if v[0] >= 20]}
 
     def first_claim_denial(self) -> dict:
-        """Denial rate on each member's first claim in the store (earliest
-        service date, ties broken by claim id) against all their later claims,
-        with a two-sided two-proportion z-test p-value. A second pair of rates
-        leaves out denials with the reason "duplicate claim", because a
-        duplicate can only be denied once an earlier claim exists, so those
-        denials land on later claims by construction. "First" means first in
-        this store, not first ever, and claim counts per member differ, so a
-        gap is a prompt to look, not a finding. Rows with an unparseable
-        service date are skipped. Synthetic data."""
-        import datetime as _dt
-        import math
+        """Compare denials on a member's first stored claim with the rest.
+
+        Use earliest valid service date and then claim ID for ties. Count tied
+        first dates separately: ID order cannot establish within-day chronology.
+        The non-duplicate comparison changes the numerator only. Rates are
+        unavailable without a denominator. Synthetic diagnostic, not a finding.
+        """
         by_member: dict[str, list] = {}
+        skipped = 0
         for r in self.load_store().values():
             try:
-                d = _dt.date.fromisoformat(r["service_date"])
-            except (ValueError, TypeError):
+                d = parse_service_date(r["service_date"])
+            except ValueError:
+                skipped += 1
                 continue
-            by_member.setdefault(r["member_id"], []).append(
+            member = (r["member_id"] or "").strip()
+            if not member:
+                skipped += 1
+                continue
+            by_member.setdefault(member, []).append(
                 (d, r["claim_id"], r["status"] == "denied", r["denial_reason"] == "duplicate claim"))
+        ordered = [sorted(rows) for rows in by_member.values()]
+        same_day = [sum(row[0] == rows[0][0] for row in rows) - 1 for rows in ordered]
 
         def compare(skip_duplicates: bool) -> tuple:
             fn = fd = ln = ld = 0
-            for rows in by_member.values():
-                rows = sorted(rows)
+            for rows in ordered:
                 flags = [bool(x[2] and not (skip_duplicates and x[3])) for x in rows]
                 fn += 1
                 fd += flags[0]
                 ln += len(rows) - 1
                 ld += sum(flags[1:])
             out = {"first_denied": fd, "later_denied": ld,
-                   "first_rate": round(fd / fn, 4) if fn else 0.0,
-                   "later_rate": round(ld / ln, 4) if ln else 0.0, "p_value": None}
+                   "first_rate": round(fd / fn, 4) if fn else None,
+                   "later_rate": round(ld / ln, 4) if ln else None, "p_value": None}
             if fn and ln and 0 < fd + ld < fn + ln:
                 pool = (fd + ld) / (fn + ln)
                 z = (fd / fn - ld / ln) / math.sqrt(pool * (1 - pool) * (1 / fn + 1 / ln))
@@ -2311,7 +2314,10 @@ class Pipeline:
 
         all_, fn, ln = compare(False)
         excl, _, _ = compare(True)
-        return {"first_claims": fn, "later_claims": ln, "all_denials": all_, "excluding_duplicate_claim_denials": excl}
+        return {"first_claims": fn, "later_claims": ln,
+                "members_with_first_date_ties": sum(n > 0 for n in same_day),
+                "later_claims_on_first_date": sum(same_day), "skipped_rows": skipped,
+                "all_denials": all_, "excluding_duplicate_claim_denials": excl}
 
     def same_day_claims(self) -> dict:
         """Member-days (one member, one service date) with two or more claims
