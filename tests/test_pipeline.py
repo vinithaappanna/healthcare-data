@@ -1686,3 +1686,28 @@ def test_first_claim_diagnostic_discloses_same_date_ties_without_imputing_order(
     assert result['all_denials']['first_denied'] == 1
     assert result['excluding_duplicate_claim_denials']['first_denied'] == 0
     assert Pipeline(tmp_path / 'empty.csv').first_claim_denial()['all_denials']['first_rate'] is None
+
+
+def test_first_claim_date_comparison_is_independent_of_id_tie_break(tmp_path):
+    pipe = Pipeline(tmp_path / 'claims.csv')
+    pipe.ingest([
+        make_valid('CLM-A', member_id='MBR-1', service_date='2026-01-01'),
+        _denied('CLM-B', 'MBR-1', '99213', '2026-01-01', 'duplicate claim'),
+        _denied('CLM-C', 'MBR-1', '99213', '2026-01-05', 'timely filing exceeded'),
+        make_valid('CLM-D', member_id='MBR-2', service_date='2026-01-03'),
+    ])
+    result = pipe.first_claim_denial()
+    assert result['by_service_date']['earliest_date'] == {
+        'claims': 3, 'denied': 1, 'denial_rate': 0.3333,
+        'denied_excluding_duplicate_claim_denials': 0,
+        'denial_rate_excluding_duplicate_claim_denials': 0.0,
+    }
+    assert result['by_service_date']['strictly_later_dates'] == {
+        'claims': 1, 'denied': 1, 'denial_rate': 1.0,
+        'denied_excluding_duplicate_claim_denials': 1,
+        'denial_rate_excluding_duplicate_claim_denials': 1.0,
+    }
+    assert result['all_denials']['first_denied'] == 0
+    empty = Pipeline(tmp_path / 'empty.csv').first_claim_denial()['by_service_date']
+    assert empty['earliest_date']['denial_rate'] is None
+    assert empty['strictly_later_dates']['denial_rate'] is None

@@ -2275,6 +2275,8 @@ class Pipeline:
 
         Use earliest valid service date and then claim ID for ties. Count tied
         first dates separately: ID order cannot establish within-day chronology.
+        Also compare all claims on each member's earliest date to claims on
+        strictly later dates, without assigning order inside a day.
         The non-duplicate comparison changes the numerator only. Rates are
         unavailable without a denominator. Synthetic diagnostic, not a finding.
         """
@@ -2314,7 +2316,24 @@ class Pipeline:
 
         all_, fn, ln = compare(False)
         excl, _, _ = compare(True)
+        first_dates, later_dates = [0, 0, 0], [0, 0, 0]
+        for rows in ordered:
+            for day, _, denied, duplicate in rows:
+                counts = first_dates if day == rows[0][0] else later_dates
+                counts[0] += 1
+                counts[1] += denied
+                counts[2] += denied and not duplicate
+
+        def date_group(counts):
+            total, denied, excluding = counts
+            return {"claims": total, "denied": denied,
+                    "denial_rate": round(denied / total, 4) if total else None,
+                    "denied_excluding_duplicate_claim_denials": excluding,
+                    "denial_rate_excluding_duplicate_claim_denials": round(excluding / total, 4) if total else None}
+
         return {"first_claims": fn, "later_claims": ln,
+                "by_service_date": {"earliest_date": date_group(first_dates),
+                                    "strictly_later_dates": date_group(later_dates)},
                 "members_with_first_date_ties": sum(n > 0 for n in same_day),
                 "later_claims_on_first_date": sum(same_day), "skipped_rows": skipped,
                 "all_denials": all_, "excluding_duplicate_claim_denials": excl}

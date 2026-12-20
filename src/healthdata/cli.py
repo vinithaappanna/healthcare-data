@@ -221,8 +221,9 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     if args.cmd == "firstclaim":
         print(json.dumps({**pipe.first_claim_denial(),
                           "note": "First means earliest service date in this store, then claim ID for ties. ID order does not establish "
-                                  "which claim happened first within a day. The second view removes duplicate-claim denials from "
-                                  "the numerator only. Its z-test treats claims as independent; repeat claims by member can make "
+                                  "which claim happened first within a day. The by_service_date view groups all claims on the member's "
+                                  "earliest stored date together and is descriptive only. Duplicate-claim adjustment removes denials from "
+                                  "the numerator only. The claim-level z-test treats claims as independent; repeat claims by member can make "
                                   "the p-value misleading. Synthetic diagnostic, not a finding about members."}, indent=2))
         return 0
     if args.cmd == "codeconc":
