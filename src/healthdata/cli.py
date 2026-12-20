@@ -389,9 +389,10 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
         return 0
     if args.cmd == "sameday":
         print(json.dumps({**pipe.same_day_claims(),
-                          "note": "a member-day is one member on one service date. A 'duplicate claim' denial needs a second claim, so those "
-                                  "denials sit on multi-claim days by construction; the second block leaves them out. Several claims on one day "
-                                  "can be a normal visit. Two-sided two-proportion z-test, descriptive screen on synthetic data"}, indent=2))
+                          "note": "A member-day is one member on one valid service date. The non-duplicate view removes "
+                                  "duplicate-claim denials from the numerator only, keeping the same claims in the denominator. "
+                                  "Several claims on one day can be legitimate. The two-proportion z-test treats claims as "
+                                  "independent; repeat claims by member can make its p-value misleading. Synthetic diagnostic only."}, indent=2))
         return 0
     if args.cmd == "ageintervals":
         print(json.dumps({"bands": pipe.age_band_denial_intervals(),

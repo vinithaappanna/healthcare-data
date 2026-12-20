@@ -2318,21 +2318,19 @@ class Pipeline:
         against member-days with one: counts, the share of claims that sit on
         multi-claim days, and the denial rate on each side with a two-sided
         two-proportion z-test p-value. A second block leaves out denials with
-        the reason "duplicate claim", since a duplicate denial needs a second
-        claim on the member, so multi-claim days carry those by construction.
+        the reason "duplicate claim" from the numerator only. The denominator
+        and original member-day groups are fixed. Empty groups have no rate.
         Rows with an unparseable service date or blank member are skipped
         (skipped_rows). Same-day claims can be legitimate (several services in
         one visit), so a gap is a prompt to look, not a finding. Synthetic
         data."""
-        import datetime as _dt
-        import math
         days: dict[tuple, list] = {}
         skipped = 0
         for r in self.load_store().values():
             m = (r["member_id"] or "").strip()
             try:
-                d = _dt.date.fromisoformat(r["service_date"])
-            except (ValueError, TypeError):
+                d = parse_service_date(r["service_date"])
+            except ValueError:
                 skipped += 1
                 continue
             if not m:
@@ -2350,9 +2348,9 @@ class Pipeline:
                 else:
                     mn += len(rows)
                     md += sum(flags)
-            out = {"single_denied": sd, "multi_denied": md,
-                   "single_rate": round(sd / sn, 4) if sn else 0.0,
-                   "multi_rate": round(md / mn, 4) if mn else 0.0, "p_value": None}
+            out = {"single_claims": sn, "multi_claims": mn, "single_denied": sd, "multi_denied": md,
+                   "single_rate": round(sd / sn, 4) if sn else None,
+                   "multi_rate": round(md / mn, 4) if mn else None, "p_value": None}
             if sn and mn and 0 < sd + md < sn + mn:
                 pool = (sd + md) / (sn + mn)
                 z = (sd / sn - md / mn) / math.sqrt(pool * (1 - pool) * (1 / sn + 1 / mn))

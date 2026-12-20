@@ -1182,3 +1182,20 @@ def test_claim_concentration_shows_real_tier_size_and_payments_tied_at_cutoff(tm
     monkeypatch.setattr(pipe, 'load_store', lambda: many)
     tier, = pipe.claim_paid_concentration((.29,))['tops']
     assert tier['claims'] == 29  # binary floats can turn 100 * .29 into 28.999...
+
+
+def test_same_day_denominators_are_fixed_and_empty_groups_have_no_rate(tmp_path, monkeypatch):
+    pipe = Pipeline(tmp_path / 'days.csv')
+    fixtures = [('2026-12-01', 'paid', ''), ('2026-12-01', 'denied', 'duplicate claim'),
+                ('20261201', 'denied', 'not covered')]
+    monkeypatch.setattr(pipe, 'load_store', lambda: dict(enumerate(
+        {'member_id': 'M1', 'service_date': day, 'status': status, 'denial_reason': reason}
+        for day, status, reason in fixtures)))
+    result = pipe.same_day_claims()
+    assert result['skipped_rows'] == 1
+    overall = result['all_denials']
+    no_dups = result['excluding_duplicate_claim_denials']
+    assert (overall['multi_denied'], no_dups['multi_denied']) == (1, 0)
+    for view in (overall, no_dups):
+        assert (view['single_claims'], view['multi_claims']) == (0, 2)
+        assert view['single_rate'] is None and view['p_value'] is None
