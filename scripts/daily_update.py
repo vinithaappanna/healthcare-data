@@ -188,6 +188,7 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
                                origins=pipe.origin_counts(),
                                per_member=pipe.plan_per_member(),
                                repeat_denials=pipe.repeat_denial_members(),
+                               denial_followup=pipe.denial_followups(),
                                denied_dollars=pipe.denied_dollars_by_reason(),
                                denial_procs=pipe.procedures_by_denial_reason(),
                                gates=[(n, len(i)) for n, i in gates],

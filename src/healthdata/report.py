@@ -88,7 +88,8 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                     dx_intervals: list[dict] | None = None,
                     dx_overall_rate: float | None = None,
                     snapshot_date: dt.date | None = None,
-                    latest_service_date: dt.date | None = None) -> str:
+                    latest_service_date: dt.date | None = None,
+                    denial_followup: dict | None = None) -> str:
     generated_at = generated_at or dt.datetime.now(dt.timezone.utc)
     total_paid = sum(m["paid"] for m in monthly)
     total_billed = sum(m["billed"] for m in monthly)
@@ -383,6 +384,22 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                   "| Member | Claims | Denied | Denial rate |", "| --- | ---: | ---: | ---: |"]
         for d in repeat_denials:
             lines.append(f"| {d['member']} | {d['claims']} | {d['denied']} | {d['denial_rate']:.1%} |")
+    if denial_followup and denial_followup["fixed_window"]["latest_stored_service_date"]:
+        window = denial_followup["fixed_window"]
+        days = window["days"]
+        lines += ["", f"## Later paid services after a denial: {days}-day view", "",
+                  f"Latest stored service date: {window['latest_stored_service_date']}. The table excludes denials "
+                  f"less than {days} calendar days before that date. A match is a paid claim for the same member and "
+                  f"procedure on a strictly later service date within {days} days.", "",
+                  "Claims are not linked; an observed match could be a new visit, not a resubmission or recovery. "
+                  "The cutoff does not establish coverage or enrollment. Synthetic data only.", "",
+                  "| Denial reason | Eligible denials | Recent denials excluded | Denials with later paid match | Share of eligible |",
+                  "| --- | ---: | ---: | ---: | ---: |"]
+        for row in [*denial_followup["fixed_window_by_reason"], {**window, "reason": "All reasons"}]:
+            reason = row["reason"].replace("|", "\\|").replace("\n", " ").replace("\r", " ")
+            share = f"{row['share']:.2%}" if row['share'] is not None else "n/a"
+            lines.append(f"| {reason} | {row['eligible_denials']:,} | {row['excluded_recent_denials']:,} | "
+                         f"{row['with_later_paid_within_window']:,} | {share} |")
     if discounts:
         lines += ["", "## Allowed-to-billed ratio by procedure", "",
                   "Lowest ratios first (non-denied claims, procedures with enough volume). "

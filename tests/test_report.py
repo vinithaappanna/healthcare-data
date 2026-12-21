@@ -264,3 +264,17 @@ def test_monthly_financials_display_explains_invalid_date_bucket(tmp_path, monke
         assert ax.get_ylim()[1] < invalid['billed']
     monkeypatch.setattr(Figure, 'savefig', check)
     assert report.plot_monthly_financials(rows, tmp_path / 'mixed.png', **dates)
+
+
+def test_report_renders_fixed_denial_followup_with_denominators_and_caveats():
+    sample = {'fixed_window': {'days': 30, 'latest_stored_service_date': '2026-12-21',
+                               'eligible_denials': 2, 'excluded_recent_denials': 1,
+                               'with_later_paid_within_window': 1, 'share': 0.5},
+              'fixed_window_by_reason': [
+                  {'reason': 'recent | only', 'eligible_denials': 0, 'excluded_recent_denials': 1,
+                   'with_later_paid_within_window': 0, 'share': None}]}
+    md = report.render_markdown([], [], [], 4, denial_followup=sample)
+    assert 'Latest stored service date: 2026-12-21' in md
+    assert '| recent \\| only | 0 | 1 | 0 | n/a |' in md
+    assert '| All reasons | 2 | 1 | 1 | 50.00% |' in md
+    assert 'not a resubmission or recovery' in md and 'does not establish coverage or enrollment' in md
