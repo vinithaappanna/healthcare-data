@@ -2268,15 +2268,22 @@ class Pipeline:
             dates.sort()
         buckets = {"1-7": 0, "8-30": 0, "31-90": 0, "91+": 0}
         by_reason: dict[str, list] = {}
+        window_by_reason: dict[str, list] = {}
         hit_total = eligible = within_window = 0
         for key, d, reason in denied:
             dates = paid_dates.get(key, ())
             i = bisect_right(dates, d)
             hit = i < len(dates)
             lag = (dates[i] - d).days if hit else None
+            window_counts = window_by_reason.setdefault(reason, [0, 0, 0])
             if (latest - d).days >= window_days:
+                matched = lag is not None and lag <= window_days
                 eligible += 1
-                within_window += lag is not None and lag <= window_days
+                within_window += matched
+                window_counts[0] += 1
+                window_counts[2] += matched
+            else:
+                window_counts[1] += 1
             if lag is not None:
                 bucket = "1-7" if lag <= 7 else "8-30" if lag <= 30 else "31-90" if lag <= 90 else "91+"
                 buckets[bucket] += 1
@@ -2294,6 +2301,13 @@ class Pipeline:
                                  "excluded_recent_denials": n - eligible,
                                  "with_later_paid_within_window": within_window,
                                  "share": round(within_window / eligible, 4) if eligible else None},
+                "fixed_window_by_reason": [
+                    {"reason": reason, "eligible_denials": matured, "excluded_recent_denials": recent,
+                     "with_later_paid_within_window": matched,
+                     "share": round(matched / matured, 4) if matured else None}
+                    for reason, (matured, recent, matched) in sorted(
+                        window_by_reason.items(), key=lambda item: (-item[1][0], item[0]))
+                ],
                 "by_reason": [{"reason": k, "denied": v[0], "with_later_paid": v[1],
                                "share": round(v[1] / v[0], 4)}
                               for k, v in sorted(by_reason.items(), key=lambda kv: (-kv[1][0], kv[0])) if v[0] >= 20]}

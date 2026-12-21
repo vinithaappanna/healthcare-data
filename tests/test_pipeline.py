@@ -1261,6 +1261,7 @@ def test_denial_followups_reason_rows_and_empty_store(tmp_path):
         "denied_claims": 0, "with_later_paid": 0, "share": 0.0, "by_reason": [],
         "nearest_later_paid_lag_days": {"1-7": 0, "8-30": 0, "31-90": 0, "91+": 0},
         "skipped_paid_or_denied_rows": 0,
+        "fixed_window_by_reason": [],
         "fixed_window": {"days": 30, "latest_stored_service_date": None,
                          "eligible_denials": 0, "excluded_recent_denials": 0,
                          "with_later_paid_within_window": 0, "share": None},
@@ -1754,3 +1755,21 @@ def test_denial_followup_fixed_window_uses_calendar_cutoff_and_inclusive_last_da
                                    'eligible_denials': 3, 'excluded_recent_denials': 1,
                                    'with_later_paid_within_window': 1, 'share': 0.3333}
     assert out['skipped_paid_or_denied_rows'] == 0
+
+
+def test_denial_followup_fixed_window_breakdown_reconciles_including_recent_only_reasons(tmp_path):
+    pipe = Pipeline(tmp_path / 'claims.csv')
+    pipe.ingest([
+        _denied('CLM-D1', 'MBR-1', '99213', '2026-03-01', 'timely filing exceeded'),
+        make_valid('CLM-P1', member_id='MBR-1', procedure_code='99213', service_date='2026-03-31'),
+        _denied('CLM-D2', 'MBR-2', '99213', '2026-03-01', 'missing prior authorization'),
+        _denied('CLM-D3', 'MBR-3', '99213', '2026-03-10', 'not medically necessary'),
+    ])
+    out = pipe.denial_followups()
+    breakdown = out['fixed_window_by_reason']
+    assert [r['reason'] for r in breakdown] == [
+        'missing prior authorization', 'timely filing exceeded', 'not medically necessary']
+    assert [r['share'] for r in breakdown] == [0.0, 1.0, None]
+    for key in ('eligible_denials', 'excluded_recent_denials', 'with_later_paid_within_window'):
+        assert sum(r[key] for r in breakdown) == out['fixed_window'][key]
+    assert out['by_reason'] == []
