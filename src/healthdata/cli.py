@@ -215,6 +215,8 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     if args.cmd == "denialfollowup":
         print(json.dumps({**pipe.denial_followups(),
                           "note": "The lag is to the nearest strictly later paid service date for the same member and procedure. "
+                                  "The 30-day view excludes denials less than 30 days before the latest stored service date. "
+                                  "This cutoff does not establish complete data or member enrollment. "
                                   "A match can be a new visit; no observed match can reflect limited follow-up. These claims are "
                                   "not linked, so this is not a recovery rate. Reasons under 20 denied claims are omitted. Synthetic data"}, indent=2))
         return 0

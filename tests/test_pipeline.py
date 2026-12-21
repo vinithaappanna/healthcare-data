@@ -1261,6 +1261,9 @@ def test_denial_followups_reason_rows_and_empty_store(tmp_path):
         "denied_claims": 0, "with_later_paid": 0, "share": 0.0, "by_reason": [],
         "nearest_later_paid_lag_days": {"1-7": 0, "8-30": 0, "31-90": 0, "91+": 0},
         "skipped_paid_or_denied_rows": 0,
+        "fixed_window": {"days": 30, "latest_stored_service_date": None,
+                         "eligible_denials": 0, "excluded_recent_denials": 0,
+                         "with_later_paid_within_window": 0, "share": None},
     }
     batch = []
     for i in range(20):
@@ -1733,3 +1736,21 @@ def test_denial_followup_buckets_use_nearest_strictly_later_date(tmp_path, monke
     assert out['nearest_later_paid_lag_days'] == {'1-7': 2, '8-30': 2, '31-90': 2, '91+': 1}
     assert out['denied_claims'] == out['with_later_paid'] == 7
     assert out['skipped_paid_or_denied_rows'] == 2
+
+
+def test_denial_followup_fixed_window_uses_calendar_cutoff_and_inclusive_last_day(tmp_path, monkeypatch):
+    pipe = Pipeline(tmp_path / 'claims.csv')
+    entries = [('A', '2026-04-01', 'denied'), ('A', '2026-05-01', 'paid'),
+               ('B', '2026-04-02', 'denied'), ('B', '2026-04-03', 'paid'),
+               ('C', '2026-03-30', 'denied'), ('C', '2026-04-30', 'paid'),
+               ('D', '2026-04-01', 'denied'), ('E', '2026-05-01', 'adjusted'),
+               ('E', '20260601', 'adjusted')]
+    rows = {i: {'member_id': member, 'procedure_code': '99213', 'service_date': day,
+                'status': status, 'denial_reason': 'other'} for i, (member, day, status) in enumerate(entries)}
+    monkeypatch.setattr(pipe, 'load_store', lambda: rows)
+    out = pipe.denial_followups()
+    assert out['with_later_paid'] == 3
+    assert out['fixed_window'] == {'days': 30, 'latest_stored_service_date': '2026-05-01',
+                                   'eligible_denials': 3, 'excluded_recent_denials': 1,
+                                   'with_later_paid_within_window': 1, 'share': 0.3333}
+    assert out['skipped_paid_or_denied_rows'] == 0

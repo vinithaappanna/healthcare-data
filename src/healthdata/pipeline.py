@@ -2243,13 +2243,18 @@ class Pipeline:
         paid_dates: dict[tuple, list] = {}
         denied = []
         skipped = 0
+        latest = None
+        window_days = 30
         for r in self.load_store().values():
-            if r["status"] not in {"paid", "denied"}:
-                continue
+            eligible_status = r["status"] in {"paid", "denied"}
             try:
                 d = parse_service_date(r["service_date"])
             except ValueError:
-                skipped += 1
+                skipped += eligible_status
+                continue
+            if latest is None or d > latest:
+                latest = d
+            if not eligible_status:
                 continue
             key = ((r["member_id"] or "").strip(), (r["procedure_code"] or "").strip())
             if not all(key):
@@ -2263,13 +2268,16 @@ class Pipeline:
             dates.sort()
         buckets = {"1-7": 0, "8-30": 0, "31-90": 0, "91+": 0}
         by_reason: dict[str, list] = {}
-        hit_total = 0
+        hit_total = eligible = within_window = 0
         for key, d, reason in denied:
             dates = paid_dates.get(key, ())
             i = bisect_right(dates, d)
             hit = i < len(dates)
-            if hit:
-                lag = (dates[i] - d).days
+            lag = (dates[i] - d).days if hit else None
+            if (latest - d).days >= window_days:
+                eligible += 1
+                within_window += lag is not None and lag <= window_days
+            if lag is not None:
                 bucket = "1-7" if lag <= 7 else "8-30" if lag <= 30 else "31-90" if lag <= 90 else "91+"
                 buckets[bucket] += 1
             hit_total += hit
@@ -2280,6 +2288,12 @@ class Pipeline:
         return {"denied_claims": n, "with_later_paid": hit_total,
                 "nearest_later_paid_lag_days": buckets, "skipped_paid_or_denied_rows": skipped,
                 "share": round(hit_total / n, 4) if n else 0.0,
+                "fixed_window": {"days": window_days,
+                                 "latest_stored_service_date": latest.isoformat() if latest else None,
+                                 "eligible_denials": eligible,
+                                 "excluded_recent_denials": n - eligible,
+                                 "with_later_paid_within_window": within_window,
+                                 "share": round(within_window / eligible, 4) if eligible else None},
                 "by_reason": [{"reason": k, "denied": v[0], "with_later_paid": v[1],
                                "share": round(v[1] / v[0], 4)}
                               for k, v in sorted(by_reason.items(), key=lambda kv: (-kv[1][0], kv[0])) if v[0] >= 20]}
