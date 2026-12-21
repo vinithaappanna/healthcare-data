@@ -11,6 +11,7 @@ import math
 import calendar
 import csv
 import datetime as dt
+from bisect import bisect_right
 from collections import Counter
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -2233,38 +2234,51 @@ class Pipeline:
                         for k, g in top_groups]}
 
     def denial_followups(self) -> dict:
-        """For each denied claim, was the same member later paid for the same
-        procedure code? "Later" means a paid claim with a strictly later
-        service date. Reports denied claims, how many have such a later paid
-        claim, the share, and the share by denial reason (reasons with fewer
-        than 20 denied claims are folded into no row). A later paid claim can
-        be a resubmission or a separate, ordinary visit; the data has no link
-        between claims, so this is an upper-bound proxy for recovery, not a
-        measured one. Rows with an unparseable service date are skipped.
-        Synthetic data."""
-        import datetime as _dt
+        """Count denied claims followed by a paid claim for the same member
+        and procedure on a strictly later stored service date. Bucket the lag
+        to the nearest such date once per denial. Not a recovery measure:
+        ordinary new visits can match, and this store does not link claims or
+        capture all follow-up. Skip invalid dates and missing match keys.
+        """
         paid_dates: dict[tuple, list] = {}
         denied = []
+        skipped = 0
         for r in self.load_store().values():
-            try:
-                d = _dt.date.fromisoformat(r["service_date"])
-            except (ValueError, TypeError):
+            if r["status"] not in {"paid", "denied"}:
                 continue
-            key = (r["member_id"], r["procedure_code"])
+            try:
+                d = parse_service_date(r["service_date"])
+            except ValueError:
+                skipped += 1
+                continue
+            key = ((r["member_id"] or "").strip(), (r["procedure_code"] or "").strip())
+            if not all(key):
+                skipped += 1
+                continue
             if r["status"] == "paid":
                 paid_dates.setdefault(key, []).append(d)
-            elif r["status"] == "denied":
+            else:
                 denied.append((key, d, r["denial_reason"] or "Unknown"))
+        for dates in paid_dates.values():
+            dates.sort()
+        buckets = {"1-7": 0, "8-30": 0, "31-90": 0, "91+": 0}
         by_reason: dict[str, list] = {}
         hit_total = 0
         for key, d, reason in denied:
-            hit = any(p > d for p in paid_dates.get(key, ()))
+            dates = paid_dates.get(key, ())
+            i = bisect_right(dates, d)
+            hit = i < len(dates)
+            if hit:
+                lag = (dates[i] - d).days
+                bucket = "1-7" if lag <= 7 else "8-30" if lag <= 30 else "31-90" if lag <= 90 else "91+"
+                buckets[bucket] += 1
             hit_total += hit
             c = by_reason.setdefault(reason, [0, 0])
             c[0] += 1
             c[1] += hit
         n = len(denied)
         return {"denied_claims": n, "with_later_paid": hit_total,
+                "nearest_later_paid_lag_days": buckets, "skipped_paid_or_denied_rows": skipped,
                 "share": round(hit_total / n, 4) if n else 0.0,
                 "by_reason": [{"reason": k, "denied": v[0], "with_later_paid": v[1],
                                "share": round(v[1] / v[0], 4)}

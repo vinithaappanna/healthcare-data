@@ -38,7 +38,7 @@
   python scripts/query.py memberspan   # per-member first-to-last service date span: bucketed distribution (censored by the store window)
   python scripts/query.py codemix      # diagnosis mix per top procedure code: top codes, shares, concentration
   python scripts/query.py repeatvisits # members with the same procedure on distinct service dates (repeat services, not same-day duplicates)
-  python scripts/query.py denialfollowup # denied claims where the same member was later paid for the same procedure (upper-bound recovery proxy)
+  python scripts/query.py denialfollowup # denied claims with a later paid claim for the same member and procedure, by nearest lag
   python scripts/query.py firstclaim    # denial rate on a member's first claim in the store vs later claims, with a z-test
   python scripts/query.py codeconc        # procedure code concentration: top codes and the Herfindahl index
   python scripts/query.py costspread      # spread (p10, p50, p90, mean) of per-claim member cost share by plan
@@ -214,9 +214,9 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
         return 0
     if args.cmd == "denialfollowup":
         print(json.dumps({**pipe.denial_followups(),
-                          "note": "a later paid claim for the same member and procedure may be a resubmission or an "
-                                  "ordinary new visit; claims are not linked in this data, so this is an upper bound on "
-                                  "recovery, not a measure. Reasons under 20 denied claims are omitted. Synthetic data"}, indent=2))
+                          "note": "The lag is to the nearest strictly later paid service date for the same member and procedure. "
+                                  "A match can be a new visit; no observed match can reflect limited follow-up. These claims are "
+                                  "not linked, so this is not a recovery rate. Reasons under 20 denied claims are omitted. Synthetic data"}, indent=2))
         return 0
     if args.cmd == "firstclaim":
         print(json.dumps({**pipe.first_claim_denial(),

@@ -1257,7 +1257,11 @@ def test_denial_followups_later_paid_same_member_and_procedure(tmp_path):
 
 def test_denial_followups_reason_rows_and_empty_store(tmp_path):
     pipe = Pipeline(tmp_path / "claims.csv")
-    assert pipe.denial_followups() == {"denied_claims": 0, "with_later_paid": 0, "share": 0.0, "by_reason": []}
+    assert pipe.denial_followups() == {
+        "denied_claims": 0, "with_later_paid": 0, "share": 0.0, "by_reason": [],
+        "nearest_later_paid_lag_days": {"1-7": 0, "8-30": 0, "31-90": 0, "91+": 0},
+        "skipped_paid_or_denied_rows": 0,
+    }
     batch = []
     for i in range(20):
         m = f"MBR-{i:02d}"
@@ -1711,3 +1715,21 @@ def test_first_claim_date_comparison_is_independent_of_id_tie_break(tmp_path):
     empty = Pipeline(tmp_path / 'empty.csv').first_claim_denial()['by_service_date']
     assert empty['earliest_date']['denial_rate'] is None
     assert empty['strictly_later_dates']['denial_rate'] is None
+
+
+def test_denial_followup_buckets_use_nearest_strictly_later_date(tmp_path, monkeypatch):
+    from datetime import date, timedelta
+
+    pipe = Pipeline(tmp_path / 'claims.csv')
+    rows = []
+    start = date(2026, 3, 1)
+    for lag in (1, 7, 8, 30, 31, 90, 91):
+        for offset, status in ((200, 'paid'), (lag, 'paid'), (0, 'paid'), (0, 'denied'), (-1, 'paid')):
+            rows.append({'service_date': (start + timedelta(days=offset)).isoformat(), 'status': status,
+                         'member_id': f'MBR-{lag}', 'procedure_code': '99213', 'denial_reason': 'other'})
+    rows += [dict(rows[-1], service_date='20260302'), dict(rows[-1], procedure_code=' ')]
+    monkeypatch.setattr(pipe, 'load_store', lambda: dict(enumerate(rows)))
+    out = pipe.denial_followups()
+    assert out['nearest_later_paid_lag_days'] == {'1-7': 2, '8-30': 2, '31-90': 2, '91+': 1}
+    assert out['denied_claims'] == out['with_later_paid'] == 7
+    assert out['skipped_paid_or_denied_rows'] == 2
