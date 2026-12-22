@@ -483,7 +483,7 @@ def test_reconcile_passes_on_clean_store_and_catches_dropped_rows(tmp_path):
     pipe = Pipeline(tmp_path / "r.csv")
     pipe.ingest(ClaimGenerator(seed=33).claims(250))
     out = pipe.reconcile()
-    assert len(out) == 19 and all(r["ok"] for r in out)
+    assert len(out) == 21 and all(r["ok"] for r in out)
     # a blank plan_type silently drops the row from the plan views: reconcile must say so
     store = pipe.load_store()
     victim = next(iter(store.values()))
@@ -1819,3 +1819,19 @@ def test_followup_cumulative_horizons_hold_eligible_denominator_fixed(tmp_path):
         {'days': 30, 'eligible_denials': 4, 'matches': 3, 'share': 0.75},
     ]
     assert out['with_later_paid'] == 4
+
+
+def test_reconcile_catches_inconsistent_denial_followup_denominators(tmp_path, monkeypatch):
+    pipe = Pipeline(tmp_path / 'claims.csv')
+    pipe.ingest([
+        _denied('CLM-E', 'MBR-1', '99213', '2026-03-01'),
+        _denied('CLM-R', 'MBR-2', '99213', '2026-03-02'),
+        make_valid('CLM-P', service_date='2026-03-31'),
+    ])
+    result = pipe.denial_followups()
+    result['denied_claims'] = 1
+    result['fixed_window']['eligible_denials'] = 0
+    monkeypatch.setattr(pipe, 'denial_followups', lambda: result)
+    failed = {r['check']: (r['view'], r['store']) for r in pipe.reconcile() if not r['ok']}
+    assert failed == {'denial follow-up: matchable denials': (1, 2),
+                      'denial follow-up: 30-day eligible denials': (0, 1)}

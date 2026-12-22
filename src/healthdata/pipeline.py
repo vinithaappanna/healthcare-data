@@ -348,7 +348,7 @@ class Pipeline:
         claim counts (monthly, plan mix, plan performance, age bands, per-member
         plans), billed/allowed/paid dollars in the monthly view, paid dollars
         in the age-band and dollar waterfall views, status counts and paid dollars, and denial counts
-        against the raw store.
+        against the raw store, including the denial follow-up denominators.
         Returns one row per check with the two compared values and ok.
         Money compares to the cent. Views that drop rows silently (a blank
         plan, an unknown month) show up here as a mismatch."""
@@ -371,6 +371,20 @@ class Pipeline:
             view_statuses[row["status"]] += row["claims"]
             view_paid_by_status.setdefault(row["status"], []).append(row["paid"])
         denied = store_statuses["denied"]
+        followup = self.denial_followups()
+        valid_dates = []
+        matchable_denial_dates = []
+        for row in store.values():
+            try:
+                date = parse_service_date(row["service_date"])
+            except ValueError:
+                continue
+            valid_dates.append(date)
+            if row["status"] == "denied" and all(
+                    (row[field] or "").strip() for field in ("member_id", "procedure_code")):
+                matchable_denial_dates.append(date)
+        cutoff = max(valid_dates) - dt.timedelta(days=30) if valid_dates else None
+        raw_eligible = sum(day <= cutoff for day in matchable_denial_dates) if cutoff else 0
         statuses = sorted(VALID_STATUSES | store_statuses.keys() | view_statuses.keys())
         checks = [
             ("claims: monthly view", sum(m["claims"] for m in monthly), n),
@@ -385,6 +399,8 @@ class Pipeline:
             ("paid $: waterfall", waterfall["plan_paid"], dollars["paid"]),
             ("denied claims: monthly view", sum(m["denied"] for m in monthly), denied),
             ("denied claims: reasons", sum(c for _r, c in self.denial_reasons()), denied),
+            ("denial follow-up: matchable denials", followup["denied_claims"], len(matchable_denial_dates)),
+            ("denial follow-up: 30-day eligible denials", followup["fixed_window"]["eligible_denials"], raw_eligible),
             *((f"claims by status: {status}", view_statuses[status], store_statuses[status])
               for status in statuses),
             *((f"paid $ by status: {status}", round(math.fsum(view_paid_by_status.get(status, ())), 2),
