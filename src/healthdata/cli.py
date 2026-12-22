@@ -219,7 +219,8 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
                                   "This cutoff does not establish complete data or member enrollment. "
                                   "A match can be a new visit; no observed match can reflect limited follow-up. These claims are "
                                   "not linked, so this is not a recovery rate. The all-date reason view omits reasons under 20 denials; "
-                                  "the fixed-window reason view shows all reasons and their denominators. Synthetic data"}, indent=2))
+                                  "the fixed-window views show denominators by reason and by the denied claim's service month. "
+                                  "Month mix and coverage vary, so the rows are descriptive, not evidence of a trend. Synthetic data"}, indent=2))
         return 0
     if args.cmd == "firstclaim":
         print(json.dumps({**pipe.first_claim_denial(),
