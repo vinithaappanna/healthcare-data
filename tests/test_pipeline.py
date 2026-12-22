@@ -1263,6 +1263,8 @@ def test_denial_followups_reason_rows_and_empty_store(tmp_path):
         "skipped_paid_or_denied_rows": 0,
         "fixed_window_by_reason": [],
         "fixed_window_by_service_month": [],
+        "fixed_window_cumulative": [{"days": d, "eligible_denials": 0, "matches": 0, "share": None}
+                                    for d in (7, 14, 30)],
         "fixed_window": {"days": 30, "latest_stored_service_date": None,
                          "eligible_denials": 0, "excluded_recent_denials": 0,
                          "with_later_paid_within_window": 0, "share": None},
@@ -1795,3 +1797,25 @@ def test_denial_followup_month_cohorts_use_denial_date_not_paid_date(tmp_path):
     ]
     for key in ('eligible_denials', 'excluded_recent_denials', 'with_later_paid_within_window'):
         assert sum(row[key] for row in rows) == out['fixed_window'][key]
+
+
+def test_followup_cumulative_horizons_hold_eligible_denominator_fixed(tmp_path):
+    pipe = Pipeline(tmp_path / 'claims.csv')
+    pipe.ingest([
+        _denied('CLM-W1', 'MBR-1', '99213', '2026-03-01'),
+        make_valid('CLM-P1', member_id='MBR-1', procedure_code='99213', service_date='2026-03-08'),
+        _denied('CLM-W2', 'MBR-2', '99213', '2026-03-01'),
+        make_valid('CLM-P2', member_id='MBR-2', procedure_code='99213', service_date='2026-03-15'),
+        _denied('CLM-W3', 'MBR-3', '99213', '2026-03-01'),
+        make_valid('CLM-P3', member_id='MBR-3', procedure_code='99213', service_date='2026-03-31'),
+        _denied('CLM-W4', 'MBR-4', '99213', '2026-03-01'),
+        _denied('CLM-RECENT', 'MBR-5', '99213', '2026-03-25'),
+        make_valid('CLM-P5', member_id='MBR-5', procedure_code='99213', service_date='2026-03-26'),
+    ])
+    out = pipe.denial_followups()
+    assert out['fixed_window_cumulative'] == [
+        {'days': 7, 'eligible_denials': 4, 'matches': 1, 'share': 0.25},
+        {'days': 14, 'eligible_denials': 4, 'matches': 2, 'share': 0.5},
+        {'days': 30, 'eligible_denials': 4, 'matches': 3, 'share': 0.75},
+    ]
+    assert out['with_later_paid'] == 4

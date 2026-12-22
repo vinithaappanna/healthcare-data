@@ -216,6 +216,7 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
         print(json.dumps({**pipe.denial_followups(),
                           "note": "The lag is to the nearest strictly later paid service date for the same member and procedure. "
                                   "The 30-day view excludes denials less than 30 days before the latest stored service date. "
+                                  "The cumulative 7-, 14-, and 30-day rows use that same 30-day eligible cohort. "
                                   "This cutoff does not establish complete data or member enrollment. "
                                   "A match can be a new visit; no observed match can reflect limited follow-up. These claims are "
                                   "not linked, so this is not a recovery rate. The all-date reason view omits reasons under 20 denials; "
