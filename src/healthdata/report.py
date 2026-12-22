@@ -404,6 +404,15 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
             reason = row["reason"].replace("|", "\\|").replace("\n", " ").replace("\r", " ")
             append_followup_row(reason, row)
         append_followup_row("All reasons", window)
+        if horizons := denial_followup.get("fixed_window_cumulative"):
+            lines += ["", "### Cumulative matches on the same eligible denials", "",
+                      f"All rows use the same {days}-day eligible cohort. The shorter windows do not add recent "
+                      "denials. A match at day 7 also counts at day 14 and day 30, so do not add the rows.", "",
+                      "| Days after denied service | Eligible denials | Denials with later paid match | Share of eligible |",
+                      "| ---: | ---: | ---: | ---: |"]
+            for row in horizons:
+                share = f"{row['share']:.2%}" if row['share'] is not None else "n/a"
+                lines.append(f"| {row['days']} | {row['eligible_denials']:,} | {row['matches']:,} | {share} |")
         if months := denial_followup.get("fixed_window_by_service_month"):
             lines += ["", "### By service month of the denied claim", "",
                       "A later match can fall in a different month. Recent exclusions show how much of each "

@@ -289,3 +289,17 @@ def test_report_renders_fixed_denial_followup_with_denominators_and_caveats():
     assert '| recent \\| only | 0 | 1 | 0 | n/a |' in md
     assert '| All reasons | 2 | 1 | 1 | 50.00% |' in md
     assert 'not a resubmission or recovery' in md and 'does not establish coverage or enrollment' in md
+
+
+def test_report_labels_cumulative_followup_and_fixed_denominator():
+    sample = {'fixed_window': {'days': 30, 'latest_stored_service_date': '2026-12-21',
+                               'eligible_denials': 5, 'excluded_recent_denials': 2,
+                               'with_later_paid_within_window': 3, 'share': 0.6},
+              'fixed_window_by_reason': [],
+              'fixed_window_cumulative': [
+                  {'days': day, 'eligible_denials': 5, 'matches': count, 'share': count / 5}
+                  for day, count in [(7, 1), (14, 2), (30, 3)]]}
+    md = report.render_markdown([], [], [], 7, denial_followup=sample)
+    assert 'All rows use the same 30-day eligible cohort.' in md and 'do not add the rows.' in md
+    for row in ('| 7 | 5 | 1 | 20.00% |', '| 14 | 5 | 2 | 40.00% |', '| 30 | 5 | 3 | 60.00% |'):
+        assert row in md
