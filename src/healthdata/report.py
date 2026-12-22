@@ -395,11 +395,25 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                   "The cutoff does not establish coverage or enrollment. Synthetic data only.", "",
                   "| Denial reason | Eligible denials | Recent denials excluded | Denials with later paid match | Share of eligible |",
                   "| --- | ---: | ---: | ---: | ---: |"]
-        for row in [*denial_followup["fixed_window_by_reason"], {**window, "reason": "All reasons"}]:
-            reason = row["reason"].replace("|", "\\|").replace("\n", " ").replace("\r", " ")
+        def append_followup_row(label, row):
             share = f"{row['share']:.2%}" if row['share'] is not None else "n/a"
-            lines.append(f"| {reason} | {row['eligible_denials']:,} | {row['excluded_recent_denials']:,} | "
+            lines.append(f"| {label} | {row['eligible_denials']:,} | {row['excluded_recent_denials']:,} | "
                          f"{row['with_later_paid_within_window']:,} | {share} |")
+
+        for row in denial_followup["fixed_window_by_reason"]:
+            reason = row["reason"].replace("|", "\\|").replace("\n", " ").replace("\r", " ")
+            append_followup_row(reason, row)
+        append_followup_row("All reasons", window)
+        if months := denial_followup.get("fixed_window_by_service_month"):
+            lines += ["", "### By service month of the denied claim", "",
+                      "A later match can fall in a different month. Recent exclusions show how much of each "
+                      "cohort is too close to the latest stored date for this comparison. n/a means no eligible "
+                      "denials, not no matches. Earlier backfill is sparse, and cohorts may differ in mix. "
+                      "Do not read these rates as a trend.", "",
+                      "| Denied service month | Eligible denials | Recent denials excluded | Denials with later paid match | Share of eligible |",
+                      "| --- | ---: | ---: | ---: | ---: |"]
+            for row in months:
+                append_followup_row(row["month"], row)
     if discounts:
         lines += ["", "## Allowed-to-billed ratio by procedure", "",
                   "Lowest ratios first (non-denied claims, procedures with enough volume). "

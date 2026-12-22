@@ -273,7 +273,18 @@ def test_report_renders_fixed_denial_followup_with_denominators_and_caveats():
               'fixed_window_by_reason': [
                   {'reason': 'recent | only', 'eligible_denials': 0, 'excluded_recent_denials': 1,
                    'with_later_paid_within_window': 0, 'share': None}]}
+    sample['fixed_window_by_service_month'] = [
+        {'month': '2026-10', 'eligible_denials': 2, 'excluded_recent_denials': 0,
+         'with_later_paid_within_window': 1, 'share': 0.5},
+        {'month': '2026-12', 'eligible_denials': 0, 'excluded_recent_denials': 1,
+         'with_later_paid_within_window': 0, 'share': None},
+    ]
     md = report.render_markdown([], [], [], 4, denial_followup=sample)
+    assert '| Denied service month |' in md
+    assert '| 2026-10 | 2 | 0 | 1 | 50.00% |' in md
+    assert '| 2026-12 | 0 | 1 | 0 | n/a |' in md
+    assert 'A later match can fall in a different month.' in md
+    assert 'Do not read these rates as a trend.' in md
     assert 'Latest stored service date: 2026-12-21' in md
     assert '| recent \\| only | 0 | 1 | 0 | n/a |' in md
     assert '| All reasons | 2 | 1 | 1 | 50.00% |' in md
