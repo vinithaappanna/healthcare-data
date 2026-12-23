@@ -483,7 +483,7 @@ def test_reconcile_passes_on_clean_store_and_catches_dropped_rows(tmp_path):
     pipe = Pipeline(tmp_path / "r.csv")
     pipe.ingest(ClaimGenerator(seed=33).claims(250))
     out = pipe.reconcile()
-    assert len(out) == 22 and all(r["ok"] for r in out)
+    assert len(out) == 23 and all(r["ok"] for r in out)
     # a blank plan_type silently drops the row from the plan views: reconcile must say so
     store = pipe.load_store()
     victim = next(iter(store.values()))
@@ -556,7 +556,8 @@ def test_duplicate_leakage_original_catch_leak_and_unsupported(tmp_path):
     ])
     out = pipe.duplicate_leakage()
     assert out == {"groups": 2, "later_claims": 3, "caught": 1, "leaked_claims": 1, "leaked_paid": 40.0,
-                   "unsupported_duplicate_denials": 1}
+                   "unsupported_duplicate_denials": 1, "duplicate_denials_nothing_paid": 1,
+                   "nothing_paid_groups": 1, "nothing_paid_billed": 100.0}
     assert Pipeline(tmp_path / "e.csv").duplicate_leakage()["groups"] == 0
 
 
@@ -1882,3 +1883,20 @@ def test_denial_followup_counts_reused_nearest_paid_keys_not_paid_rows(tmp_path)
         'paid_member_procedure_dates_matching_multiple_denials': 1,
         'denials_sharing_a_paid_member_procedure_date': 2,
     }
+
+
+def test_duplicate_denials_with_nothing_paid_on_the_service_key(monkeypatch):
+    from healthdata.pipeline import Pipeline as ClaimsPipeline
+
+    def row(cid, member, status, paid, billed=100.0):
+        return {"claim_id": cid, "member_id": member, "procedure_code": "99213", "service_date": "2026-01-05",
+                "status": status, "denial_reason": "duplicate claim" if status == "denied" else "",
+                "billed_amount": billed, "paid_amount": paid}
+
+    rows = [row("C1", "M1", "denied", 0), row("C2", "M1", "denied", 0),       # nothing paid: both count
+            row("C3", "M2", "denied", 0), row("C4", "M2", "paid", 50),        # later claim paid: excluded
+            row("C5", "M3", "denied", 0, 40.0)]                               # single claim counts
+    pipe = ClaimsPipeline.__new__(ClaimsPipeline)
+    monkeypatch.setattr(pipe, "load_store", lambda: {r["claim_id"]: r for r in rows})
+    out = pipe.duplicate_leakage()
+    assert (out["duplicate_denials_nothing_paid"], out["nothing_paid_groups"], out["nothing_paid_billed"]) == (3, 2, 240.0)

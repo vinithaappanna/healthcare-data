@@ -329,6 +329,12 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                   f"- Later claims denied as duplicate: {d['caught']}",
                   f"- Later claims still paid: {d['leaked_claims']} (${d['leaked_paid']:,.0f} to review)",
                   f"- Claims denied as duplicate with no matching original: {d['unsupported_duplicate_denials']}"]
+        if "duplicate_denials_nothing_paid" in d:
+            lines += [f"- Duplicate denials where no claim on that member/procedure/date has any paid amount: "
+                      f"{d['duplicate_denials_nothing_paid']} claims in {d['nothing_paid_groups']} groups "
+                      f"(${d['nothing_paid_billed']:,.0f} billed)", "",
+                      "The last line includes single-claim groups counted above, so do not add them. It is a prompt to check "
+                      "the denial, not evidence it was wrong: an original could sit outside this store. Billed is not an amount owed."]
     if member_dist and any(b["members"] for b in member_dist):
         lines += ["", "## Members by number of claims", "",
                   "How many claims each synthetic member has, and where paid dollars sit. "

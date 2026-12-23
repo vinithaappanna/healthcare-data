@@ -415,6 +415,13 @@ class Pipeline:
             *((f"paid $ by status: {status}", round(math.fsum(view_paid_by_status.get(status, ())), 2),
                round(math.fsum(raw_paid_by_status.get(status, ())), 2)) for status in statuses),
         ]
+        paid_keys = {(r["member_id"], r["procedure_code"], r["service_date"])
+                     for r in store.values() if float(r["paid_amount"] or 0) > 0}
+        checks.append(("duplicate denials with nothing paid on the service key",
+                       self.duplicate_leakage()["duplicate_denials_nothing_paid"],
+                       sum(r["status"] == "denied" and r["denial_reason"] == "duplicate claim"
+                           and (r["member_id"], r["procedure_code"], r["service_date"]) not in paid_keys
+                           for r in store.values())))
         out = []
         for name, a, b, *tol in checks:
             out.append({"check": name, "view": a, "store": b, "ok": abs(a - b) <= (tol[0] if tol else 0.001)})
@@ -2787,15 +2794,23 @@ class Pipeline:
         claims that still paid are potential leakage (dollars to review), and
         later claims denied as "duplicate claim" are catches. Also counts
         claims denied as "duplicate claim" that have no matching sibling at all
-        (denials the data cannot support). A review queue, not proof: repeat
+        (denials the data cannot support). Separately counts duplicate denials
+        in groups where no stored claim has any paid amount, so there is no
+        paid original to point to, whatever claim_id order says. A review queue, not proof: repeat
         services can be legitimate, and this synthetic data is random."""
         groups: dict[tuple, list[dict]] = {}
         for row in self.load_store().values():
             groups.setdefault((row["member_id"], row["procedure_code"], row["service_date"]), []).append(row)
         out = {"groups": 0, "later_claims": 0, "caught": 0, "leaked_claims": 0, "leaked_paid": 0.0,
-               "unsupported_duplicate_denials": 0}
+               "unsupported_duplicate_denials": 0,
+               "duplicate_denials_nothing_paid": 0, "nothing_paid_groups": 0, "nothing_paid_billed": 0.0}
         for rows in groups.values():
             rows.sort(key=lambda r: r["claim_id"])
+            dup_denied = [r for r in rows if r["status"] == "denied" and r["denial_reason"] == "duplicate claim"]
+            if dup_denied and not any(float(r["paid_amount"] or 0) > 0 for r in rows):
+                out["nothing_paid_groups"] += 1
+                out["duplicate_denials_nothing_paid"] += len(dup_denied)
+                out["nothing_paid_billed"] += math.fsum(float(r["billed_amount"] or 0) for r in dup_denied)
             if len(rows) == 1:
                 r = rows[0]
                 out["unsupported_duplicate_denials"] += (
@@ -2810,6 +2825,7 @@ class Pipeline:
                     out["leaked_claims"] += 1
                     out["leaked_paid"] += float(r["paid_amount"])
         out["leaked_paid"] = round(out["leaked_paid"], 2)
+        out["nothing_paid_billed"] = round(out["nothing_paid_billed"], 2)
         return out
 
     def monthly_trend(self) -> list[dict]:
