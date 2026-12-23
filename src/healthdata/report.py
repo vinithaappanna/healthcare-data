@@ -410,6 +410,10 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                       f"{reuse['paid_member_procedure_dates_matching_multiple_denials']:,} of those keys match more than "
                       f"one denial, covering {reuse['denials_sharing_a_paid_member_procedure_date']:,} denials. "
                       "A key is a grouping of service records, not a claim link or a count of visits."]
+            if "denials_with_multiple_candidate_paid_dates" in reuse:
+                lines += ["", f"{reuse['denials_with_multiple_candidate_paid_dates']:,} matched denials had more than "
+                          f"one distinct candidate paid date within {days} days. The nearest date is used for timing; "
+                          "that choice does not identify which paid claim, if any, relates to the denial."]
         if horizons := denial_followup.get("fixed_window_cumulative"):
             lines += ["", "### Cumulative matches on the same eligible denials", "",
                       f"All rows use the same {days}-day eligible cohort. The shorter windows do not add recent "

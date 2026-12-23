@@ -2289,8 +2289,8 @@ class Pipeline:
                 paid_dates.setdefault(key, []).append(d)
             else:
                 denied.append((key, d, r["denial_reason"] or "Unknown"))
-        for dates in paid_dates.values():
-            dates.sort()
+        for key, dates in paid_dates.items():
+            paid_dates[key] = sorted(set(dates))
         buckets = {"1-7": 0, "8-30": 0, "31-90": 0, "91+": 0}
         by_reason: dict[str, list] = {}
         window_by_reason: dict[str, list] = {}
@@ -2298,6 +2298,7 @@ class Pipeline:
         hit_total = eligible = within_window = 0
         cumulative = {7: 0, 14: 0, window_days: 0}
         matched_paid_keys = Counter()
+        denials_with_multiple_paid_dates = 0
         for key, d, reason in denied:
             dates = paid_dates.get(key, ())
             i = bisect_right(dates, d)
@@ -2309,6 +2310,9 @@ class Pipeline:
             within_window += matched
             if matched:
                 matched_paid_keys[(*key, dates[i])] += 1
+                # The dates are distinct, so a second row here is a second candidate date.
+                denials_with_multiple_paid_dates += (i + 1 < len(dates)
+                                                      and (dates[i + 1] - d).days <= window_days)
                 for horizon in cumulative:
                     cumulative[horizon] += lag <= horizon
             for cohort, cohort_key in ((window_by_reason, reason), (window_by_month, d.strftime("%Y-%m"))):
@@ -2344,6 +2348,7 @@ class Pipeline:
                                              "share": round(matches / eligible, 4) if eligible else None}
                                             for horizon, matches in cumulative.items()],
                 "fixed_window_match_reuse": {
+                    "denials_with_multiple_candidate_paid_dates": denials_with_multiple_paid_dates,
                     "distinct_paid_member_procedure_dates": len(matched_paid_keys),
                     "paid_member_procedure_dates_matching_multiple_denials": sum(n > 1 for n in matched_paid_keys.values()),
                     "denials_sharing_a_paid_member_procedure_date": sum(n for n in matched_paid_keys.values() if n > 1),
