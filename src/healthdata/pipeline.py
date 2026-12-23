@@ -373,18 +373,25 @@ class Pipeline:
         denied = store_statuses["denied"]
         followup = self.denial_followups()
         valid_dates = []
-        matchable_denial_dates = []
+        matchable_denials = []
+        raw_paid_dates: dict[tuple, set[dt.date]] = {}
         for row in store.values():
             try:
                 date = parse_service_date(row["service_date"])
             except ValueError:
                 continue
             valid_dates.append(date)
-            if row["status"] == "denied" and all(
-                    (row[field] or "").strip() for field in ("member_id", "procedure_code")):
-                matchable_denial_dates.append(date)
-        cutoff = max(valid_dates) - dt.timedelta(days=30) if valid_dates else None
-        raw_eligible = sum(day <= cutoff for day in matchable_denial_dates) if cutoff else 0
+            key = tuple((row[field] or "").strip() for field in ("member_id", "procedure_code"))
+            if all(key):
+                if row["status"] == "denied":
+                    matchable_denials.append((key, date))
+                elif row["status"] == "paid":
+                    raw_paid_dates.setdefault(key, set()).add(date)
+        horizon = dt.timedelta(days=30)
+        cutoff = max(valid_dates) - horizon if valid_dates else None
+        eligible_rows = [(key, day) for key, day in matchable_denials if cutoff is not None and day <= cutoff]
+        raw_matches = sum(any(day < paid <= day + horizon for paid in raw_paid_dates.get(key, ()))
+                          for key, day in eligible_rows)
         statuses = sorted(VALID_STATUSES | store_statuses.keys() | view_statuses.keys())
         checks = [
             ("claims: monthly view", sum(m["claims"] for m in monthly), n),
@@ -399,8 +406,10 @@ class Pipeline:
             ("paid $: waterfall", waterfall["plan_paid"], dollars["paid"]),
             ("denied claims: monthly view", sum(m["denied"] for m in monthly), denied),
             ("denied claims: reasons", sum(c for _r, c in self.denial_reasons()), denied),
-            ("denial follow-up: matchable denials", followup["denied_claims"], len(matchable_denial_dates)),
-            ("denial follow-up: 30-day eligible denials", followup["fixed_window"]["eligible_denials"], raw_eligible),
+            ("denial follow-up: matchable denials", followup["denied_claims"], len(matchable_denials)),
+            ("denial follow-up: 30-day eligible denials", followup["fixed_window"]["eligible_denials"], len(eligible_rows)),
+            ("denial follow-up: matches within 30 days",
+             followup["fixed_window"]["with_later_paid_within_window"], raw_matches),
             *((f"claims by status: {status}", view_statuses[status], store_statuses[status])
               for status in statuses),
             *((f"paid $ by status: {status}", round(math.fsum(view_paid_by_status.get(status, ())), 2),

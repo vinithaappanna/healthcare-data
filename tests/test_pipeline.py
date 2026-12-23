@@ -483,7 +483,7 @@ def test_reconcile_passes_on_clean_store_and_catches_dropped_rows(tmp_path):
     pipe = Pipeline(tmp_path / "r.csv")
     pipe.ingest(ClaimGenerator(seed=33).claims(250))
     out = pipe.reconcile()
-    assert len(out) == 21 and all(r["ok"] for r in out)
+    assert len(out) == 22 and all(r["ok"] for r in out)
     # a blank plan_type silently drops the row from the plan views: reconcile must say so
     store = pipe.load_store()
     victim = next(iter(store.values()))
@@ -1835,3 +1835,21 @@ def test_reconcile_catches_inconsistent_denial_followup_denominators(tmp_path, m
     failed = {r['check']: (r['view'], r['store']) for r in pipe.reconcile() if not r['ok']}
     assert failed == {'denial follow-up: matchable denials': (1, 2),
                       'denial follow-up: 30-day eligible denials': (0, 1)}
+
+
+def test_reconcile_independently_checks_matches_at_the_30_day_boundary(tmp_path, monkeypatch):
+    pipe = Pipeline(tmp_path / 'claims.csv')
+    pipe.ingest([
+        _denied('CLM-A', 'MBR-1', '99213', '2026-03-01'),
+        make_valid('CLM-B', member_id='MBR-1', procedure_code='99213', service_date='2026-03-01'),
+        make_valid('CLM-C', member_id='MBR-1', procedure_code='99213', service_date='2026-03-31'),
+        _denied('CLM-D', 'MBR-2', '99213', '2026-03-01'),
+        make_valid('CLM-E', member_id='MBR-2', procedure_code='99213', service_date='2026-04-01'),
+    ])
+    check = 'denial follow-up: matches within 30 days'
+    assert next(row for row in pipe.reconcile() if row['check'] == check)['store'] == 1
+    followup = pipe.denial_followups()
+    followup['fixed_window']['with_later_paid_within_window'] = 2
+    monkeypatch.setattr(pipe, 'denial_followups', lambda: followup)
+    assert [row for row in pipe.reconcile() if not row['ok']] == [
+        {'check': check, 'view': 2, 'store': 1, 'ok': False}]
