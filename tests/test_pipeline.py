@@ -557,7 +557,8 @@ def test_duplicate_leakage_original_catch_leak_and_unsupported(tmp_path):
     out = pipe.duplicate_leakage()
     assert out == {"groups": 2, "later_claims": 3, "caught": 1, "leaked_claims": 1, "leaked_paid": 40.0,
                    "unsupported_duplicate_denials": 1, "duplicate_denials_nothing_paid": 1,
-                   "nothing_paid_groups": 1, "nothing_paid_billed": 100.0}
+                   "nothing_paid_groups": 1, "nothing_paid_billed": 100.0,
+                   "nothing_paid_by_other_claim": {"no other claim": 1}}
     assert Pipeline(tmp_path / "e.csv").duplicate_leakage()["groups"] == 0
 
 
@@ -1900,3 +1901,9 @@ def test_duplicate_denials_with_nothing_paid_on_the_service_key(monkeypatch):
     monkeypatch.setattr(pipe, "load_store", lambda: {r["claim_id"]: r for r in rows})
     out = pipe.duplicate_leakage()
     assert (out["duplicate_denials_nothing_paid"], out["nothing_paid_groups"], out["nothing_paid_billed"]) == (3, 2, 240.0)
+    assert out["nothing_paid_by_other_claim"] == {"no other claim": 2}
+
+    rows += [dict(row("C6", "M4", "denied", 0), denial_reason="timely filing exceeded"), row("C7", "M4", "denied", 0),
+             row("C8", "M5", "paid", 0), row("C9", "M5", "denied", 0)]
+    assert pipe.duplicate_leakage()["nothing_paid_by_other_claim"] == {
+        "no other claim": 2, "timely filing exceeded": 1, "includes a claim that was not denied": 1}

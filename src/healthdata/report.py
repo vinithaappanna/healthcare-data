@@ -335,6 +335,13 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                       f"(${d['nothing_paid_billed']:,.0f} billed)", "",
                       "The last line includes single-claim groups counted above, so do not add them. It is a prompt to check "
                       "the denial, not evidence it was wrong: an original could sit outside this store. Billed is not an amount owed."]
+            if d.get("nothing_paid_by_other_claim"):
+                lines += ["", "What else is on those service keys (one row per group):", "",
+                          "| Other claims in the group | Groups |", "| --- | ---: |"]
+                lines += [f"| {label} | {n} |" for label, n in
+                          sorted(d["nothing_paid_by_other_claim"].items(), key=lambda kv: (-kv[1], kv[0]))]
+                lines += ["", "An earlier denial for another reason may explain a repeat being marked duplicate. "
+                          "These claims are not linked, and claim order here does not show which came first."]
     if member_dist and any(b["members"] for b in member_dist):
         lines += ["", "## Members by number of claims", "",
                   "How many claims each synthetic member has, and where paid dollars sit. "

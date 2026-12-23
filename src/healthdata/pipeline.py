@@ -2803,12 +2803,21 @@ class Pipeline:
             groups.setdefault((row["member_id"], row["procedure_code"], row["service_date"]), []).append(row)
         out = {"groups": 0, "later_claims": 0, "caught": 0, "leaked_claims": 0, "leaked_paid": 0.0,
                "unsupported_duplicate_denials": 0,
-               "duplicate_denials_nothing_paid": 0, "nothing_paid_groups": 0, "nothing_paid_billed": 0.0}
+               "duplicate_denials_nothing_paid": 0, "nothing_paid_groups": 0, "nothing_paid_billed": 0.0, "nothing_paid_by_other_claim": {}}
         for rows in groups.values():
             rows.sort(key=lambda r: r["claim_id"])
             dup_denied = [r for r in rows if r["status"] == "denied" and r["denial_reason"] == "duplicate claim"]
             if dup_denied and not any(float(r["paid_amount"] or 0) > 0 for r in rows):
                 out["nothing_paid_groups"] += 1
+                others = [r for r in rows if r not in dup_denied]
+                reasons = sorted({r["denial_reason"] or "denied, no reason" for r in others if r["status"] == "denied"})
+                if not others:
+                    label = "no other claim"
+                elif any(r["status"] != "denied" for r in others):
+                    label = "includes a claim that was not denied"
+                else:
+                    label = " + ".join(reasons)
+                out["nothing_paid_by_other_claim"][label] = out["nothing_paid_by_other_claim"].get(label, 0) + 1
                 out["duplicate_denials_nothing_paid"] += len(dup_denied)
                 out["nothing_paid_billed"] += math.fsum(float(r["billed_amount"] or 0) for r in dup_denied)
             if len(rows) == 1:
