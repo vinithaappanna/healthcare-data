@@ -404,6 +404,12 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
             reason = row["reason"].replace("|", "\\|").replace("\n", " ").replace("\r", " ")
             append_followup_row(reason, row)
         append_followup_row("All reasons", window)
+        if (reuse := denial_followup.get("fixed_window_match_reuse")) is not None:
+            lines += ["", f"The {window['with_later_paid_within_window']:,} matched denials point to "
+                      f"{reuse['distinct_paid_member_procedure_dates']:,} distinct nearest paid member/procedure/date keys. "
+                      f"{reuse['paid_member_procedure_dates_matching_multiple_denials']:,} of those keys match more than "
+                      f"one denial, covering {reuse['denials_sharing_a_paid_member_procedure_date']:,} denials. "
+                      "A key is a grouping of service records, not a claim link or a count of visits."]
         if horizons := denial_followup.get("fixed_window_cumulative"):
             lines += ["", "### Cumulative matches on the same eligible denials", "",
                       f"All rows use the same {days}-day eligible cohort. The shorter windows do not add recent "

@@ -2297,6 +2297,7 @@ class Pipeline:
         window_by_month: dict[str, list] = {}
         hit_total = eligible = within_window = 0
         cumulative = {7: 0, 14: 0, window_days: 0}
+        matched_paid_keys = Counter()
         for key, d, reason in denied:
             dates = paid_dates.get(key, ())
             i = bisect_right(dates, d)
@@ -2307,6 +2308,7 @@ class Pipeline:
             eligible += in_cohort
             within_window += matched
             if matched:
+                matched_paid_keys[(*key, dates[i])] += 1
                 for horizon in cumulative:
                     cumulative[horizon] += lag <= horizon
             for cohort, cohort_key in ((window_by_reason, reason), (window_by_month, d.strftime("%Y-%m"))):
@@ -2341,6 +2343,11 @@ class Pipeline:
                                              "matches": matches,
                                              "share": round(matches / eligible, 4) if eligible else None}
                                             for horizon, matches in cumulative.items()],
+                "fixed_window_match_reuse": {
+                    "distinct_paid_member_procedure_dates": len(matched_paid_keys),
+                    "paid_member_procedure_dates_matching_multiple_denials": sum(n > 1 for n in matched_paid_keys.values()),
+                    "denials_sharing_a_paid_member_procedure_date": sum(n for n in matched_paid_keys.values() if n > 1),
+                },
                 "fixed_window_by_reason": [render_cohort("reason", reason, counts)
                                            for reason, counts in sorted(window_by_reason.items(),
                                                                         key=lambda item: (-item[1][0], item[0]))],

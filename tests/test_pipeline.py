@@ -1261,6 +1261,9 @@ def test_denial_followups_reason_rows_and_empty_store(tmp_path):
         "denied_claims": 0, "with_later_paid": 0, "share": 0.0, "by_reason": [],
         "nearest_later_paid_lag_days": {"1-7": 0, "8-30": 0, "31-90": 0, "91+": 0},
         "skipped_paid_or_denied_rows": 0,
+        "fixed_window_match_reuse": {"distinct_paid_member_procedure_dates": 0,
+                                     "paid_member_procedure_dates_matching_multiple_denials": 0,
+                                     "denials_sharing_a_paid_member_procedure_date": 0},
         "fixed_window_by_reason": [],
         "fixed_window_by_service_month": [],
         "fixed_window_cumulative": [{"days": d, "eligible_denials": 0, "matches": 0, "share": None}
@@ -1853,3 +1856,25 @@ def test_reconcile_independently_checks_matches_at_the_30_day_boundary(tmp_path,
     monkeypatch.setattr(pipe, 'denial_followups', lambda: followup)
     assert [row for row in pipe.reconcile() if not row['ok']] == [
         {'check': check, 'view': 2, 'store': 1, 'ok': False}]
+
+
+def test_denial_followup_counts_reused_nearest_paid_keys_not_paid_rows(tmp_path):
+    pipe = Pipeline(tmp_path / 'claims.csv')
+    pipe.ingest([
+        _denied('CLM-D1', 'MBR-1', '99213', '2026-03-01'),
+        _denied('CLM-D2', 'MBR-1', '99213', '2026-03-02'),
+        make_valid('CLM-P1', member_id='MBR-1', procedure_code='99213', service_date='2026-03-08'),
+        make_valid('CLM-P2', member_id='MBR-1', procedure_code='99213', service_date='2026-03-08'),
+        make_valid('CLM-P3', member_id='MBR-1', procedure_code='99213', service_date='2026-03-09'),
+        _denied('CLM-D3', 'MBR-2', '99213', '2026-03-01'),
+        make_valid('CLM-P4', member_id='MBR-2', procedure_code='99213', service_date='2026-03-08'),
+        _denied('CLM-RECENT', 'MBR-1', '99213', '2026-04-01'),
+        make_valid('CLM-LATEST', member_id='MBR-1', procedure_code='99213', service_date='2026-04-02'),
+    ])
+    out = pipe.denial_followups()
+    assert out['fixed_window']['with_later_paid_within_window'] == 3
+    assert out['fixed_window_match_reuse'] == {
+        'distinct_paid_member_procedure_dates': 2,
+        'paid_member_procedure_dates_matching_multiple_denials': 1,
+        'denials_sharing_a_paid_member_procedure_date': 2,
+    }
