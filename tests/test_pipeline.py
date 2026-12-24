@@ -1269,6 +1269,7 @@ def test_denial_followups_reason_rows_and_empty_store(tmp_path):
                                      "denials_sharing_a_paid_member_procedure_date": 0},
         "fixed_window_by_reason": [],
         "fixed_window_by_service_month": [],
+        "fixed_window_by_plan": [],
         "fixed_window_cumulative": [{"days": d, "eligible_denials": 0, "matches": 0, "share": None}
                                     for d in (7, 14, 30)],
         "fixed_window": {"days": 30, "latest_stored_service_date": None,
@@ -1907,3 +1908,22 @@ def test_duplicate_denials_with_nothing_paid_on_the_service_key(monkeypatch):
              row("C8", "M5", "paid", 0), row("C9", "M5", "denied", 0)]
     assert pipe.duplicate_leakage()["nothing_paid_by_other_claim"] == {
         "no other claim": 2, "timely filing exceeded": 1, "includes a claim that was not denied": 1}
+
+
+def test_denial_followups_by_plan_add_up_to_the_fixed_window(monkeypatch):
+    from healthdata import report
+    from healthdata.pipeline import Pipeline
+
+    def row(member, date, status, plan):
+        return {"member_id": member, "procedure_code": "99213", "service_date": date, "status": status,
+                "plan_type": plan, "denial_reason": "timely filing exceeded" if status == "denied" else ""}
+
+    rows = [row("M1", "2026-01-01", "denied", "PPO"), row("M1", "2026-01-05", "paid", "HMO"),
+            row("M2", "2026-01-01", "denied", "HMO"), row("M3", "2026-03-01", "denied", "HMO")]
+    pipe = Pipeline.__new__(Pipeline)
+    monkeypatch.setattr(pipe, "load_store", lambda: dict(enumerate(rows)))
+    out = pipe.denial_followups()
+    assert [(r["plan"], r["eligible_denials"], r["excluded_recent_denials"], r["with_later_paid_within_window"])
+            for r in out["fixed_window_by_plan"]] == [("HMO", 1, 1, 0), ("PPO", 1, 0, 1)]
+    md = report.render_markdown([], [], [], 0, denial_followup=out)
+    assert "| PPO | 1 | 0 | 1 | 100.00% |" in md

@@ -427,6 +427,14 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                 lines += ["", f"{reuse['denials_with_multiple_candidate_paid_dates']:,} matched denials had more than "
                           f"one distinct candidate paid date within {days} days. The nearest date is used for timing; "
                           "that choice does not identify which paid claim, if any, relates to the denial."]
+        if plans := denial_followup.get("fixed_window_by_plan"):
+            lines += ["", "### By plan of the denied claim", "",
+                      "Same eligible denials, split by the plan on the denied claim. The later match may carry a "
+                      "different plan. Reason and month mix can differ between plans, so do not read a gap as a plan effect.", "",
+                      "| Plan | Eligible denials | Recent denials excluded | Denials with later paid match | Share of eligible |",
+                      "| --- | ---: | ---: | ---: | ---: |"]
+            for row in plans:
+                append_followup_row(row["plan"], row)
         if horizons := denial_followup.get("fixed_window_cumulative"):
             lines += ["", "### Cumulative matches on the same eligible denials", "",
                       f"All rows use the same {days}-day eligible cohort. The shorter windows do not add recent "

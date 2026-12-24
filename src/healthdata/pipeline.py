@@ -2295,18 +2295,19 @@ class Pipeline:
             if r["status"] == "paid":
                 paid_dates.setdefault(key, []).append(d)
             else:
-                denied.append((key, d, r["denial_reason"] or "Unknown"))
+                denied.append((key, d, r["denial_reason"] or "Unknown", r.get("plan_type") or "Unknown"))
         for key, dates in paid_dates.items():
             paid_dates[key] = sorted(set(dates))
         buckets = {"1-7": 0, "8-30": 0, "31-90": 0, "91+": 0}
         by_reason: dict[str, list] = {}
         window_by_reason: dict[str, list] = {}
         window_by_month: dict[str, list] = {}
+        window_by_plan: dict[str, list] = {}
         hit_total = eligible = within_window = 0
         cumulative = {7: 0, 14: 0, window_days: 0}
         matched_paid_keys = Counter()
         denials_with_multiple_paid_dates = 0
-        for key, d, reason in denied:
+        for key, d, reason, plan in denied:
             dates = paid_dates.get(key, ())
             i = bisect_right(dates, d)
             hit = i < len(dates)
@@ -2322,7 +2323,8 @@ class Pipeline:
                                                       and (dates[i + 1] - d).days <= window_days)
                 for horizon in cumulative:
                     cumulative[horizon] += lag <= horizon
-            for cohort, cohort_key in ((window_by_reason, reason), (window_by_month, d.strftime("%Y-%m"))):
+            for cohort, cohort_key in ((window_by_reason, reason), (window_by_month, d.strftime("%Y-%m")),
+                                       (window_by_plan, plan)):
                 counts = cohort.setdefault(cohort_key, [0, 0, 0])
                 counts[0] += in_cohort
                 counts[1] += not in_cohort
@@ -2365,6 +2367,8 @@ class Pipeline:
                                                                         key=lambda item: (-item[1][0], item[0]))],
                 "fixed_window_by_service_month": [render_cohort("month", month, counts)
                                                    for month, counts in sorted(window_by_month.items())],
+                "fixed_window_by_plan": [render_cohort("plan", plan, counts)
+                                         for plan, counts in sorted(window_by_plan.items())],
                 "by_reason": [{"reason": k, "denied": v[0], "with_later_paid": v[1],
                                "share": round(v[1] / v[0], 4)}
                               for k, v in sorted(by_reason.items(), key=lambda kv: (-kv[1][0], kv[0])) if v[0] >= 20]}
