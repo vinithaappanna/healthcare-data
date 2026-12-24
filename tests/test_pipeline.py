@@ -1959,3 +1959,14 @@ def test_appeal_scenario_splits_the_queue_by_reason(tmp_path):
     assert sum(r["denied_billed"] for r in out["by_reason"]) == out["denied_billed_in_scope"]
     left = pipe.appeal_scenario(exclude_reasons=("not medically necessary",))["by_reason"]
     assert [r["reason"] for r in left] == ["timely filing exceeded"]
+
+
+def test_appeal_scenario_counts_largest_claims_needed_for_billed_share(tmp_path):
+    pipe = Pipeline(tmp_path / "cv.csv")
+    d = dict(status="denied", paid_amount=0, allowed_amount=0, denial_reason="timely filing exceeded")
+    pipe.ingest([make_valid(f"CLM-{i}", billed_amount=a, **d) for i, a in enumerate([10, 500, 300, 90, 100], 1)])
+    assert pipe.appeal_scenario()["largest_first_coverage"] == [
+        {"share_of_billed": 0.5, "claims_needed": 1, "share_of_claims": 0.2},      # 500 of 1000 is exactly half
+        {"share_of_billed": 0.8, "claims_needed": 2, "share_of_claims": 0.4}]
+    empty = Pipeline(tmp_path / "none.csv").appeal_scenario()["largest_first_coverage"]
+    assert [c["claims_needed"] for c in empty] == [None, None]

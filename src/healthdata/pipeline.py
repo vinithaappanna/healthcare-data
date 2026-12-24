@@ -1344,7 +1344,18 @@ class Pipeline:
                       "largest_claim_billed": round(max(amounts), 2)}
                      for reason, amounts in reasons.items()]
         by_reason.sort(key=lambda r: (-r["denied_billed"], r["reason"]))
-        return {"by_reason": by_reason,"denied_claims_in_scope": claims, "denied_billed_in_scope": round(billed, 2),
+        # how many claims, taken largest billed first, reach a share of the billed dollars in scope
+        ordered = sorted((a for amounts in reasons.values() for a in amounts), reverse=True)
+        cents = [round(a * 100) for a in ordered]        # whole cents, so the target is exact
+        coverage = []
+        for target in (0.5, 0.8):
+            running = needed = 0
+            while sum(cents) > 0 and running < target * sum(cents):
+                running += cents[needed]
+                needed += 1
+            coverage.append({"share_of_billed": target, "claims_needed": needed if running else None,
+                             "share_of_claims": round(needed / claims, 4) if running else None})
+        return {"largest_first_coverage": coverage, "by_reason": by_reason,"denied_claims_in_scope": claims, "denied_billed_in_scope": round(billed, 2),
                 "excluded_reasons": sorted(skip),
                 "scenarios": [{"overturn_rate": r, "claims_touched": round(claims * r, 1),
                                "billed_touched": round(billed * r, 2)} for r in sorted(rates)]}
