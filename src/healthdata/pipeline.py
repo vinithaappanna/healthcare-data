@@ -384,14 +384,14 @@ class Pipeline:
             key = tuple((row[field] or "").strip() for field in ("member_id", "procedure_code"))
             if all(key):
                 if row["status"] == "denied":
-                    matchable_denials.append((key, date))
+                    matchable_denials.append((key, date, row.get("plan_type") or "Unknown"))
                 elif row["status"] == "paid":
                     raw_paid_dates.setdefault(key, set()).add(date)
         horizon = dt.timedelta(days=30)
         cutoff = max(valid_dates) - horizon if valid_dates else None
-        eligible_rows = [(key, day) for key, day in matchable_denials if cutoff is not None and day <= cutoff]
+        eligible_rows = [(key, day, plan) for key, day, plan in matchable_denials if cutoff is not None and day <= cutoff]
         raw_matches = sum(any(day < paid <= day + horizon for paid in raw_paid_dates.get(key, ()))
-                          for key, day in eligible_rows)
+                          for key, day, _plan in eligible_rows)
         statuses = sorted(VALID_STATUSES | store_statuses.keys() | view_statuses.keys())
         checks = [
             ("claims: monthly view", sum(m["claims"] for m in monthly), n),
@@ -415,6 +415,15 @@ class Pipeline:
             *((f"paid $ by status: {status}", round(math.fsum(view_paid_by_status.get(status, ())), 2),
                round(math.fsum(raw_paid_by_status.get(status, ())), 2)) for status in statuses),
         ]
+        plan_rows = {row["plan"]: row for row in followup["fixed_window_by_plan"]}
+        for plan in sorted({plan for _k, _d, plan in matchable_denials} | plan_rows.keys()):
+            mine = [(key, day) for key, day, p in eligible_rows if p == plan]
+            view = plan_rows.get(plan, {})
+            checks.append((f"denial follow-up: {plan} eligible denials", view.get("eligible_denials", 0), len(mine)))
+            checks.append((f"denial follow-up: {plan} matches within 30 days",
+                           view.get("with_later_paid_within_window", 0),
+                           sum(any(day < paid <= day + horizon for paid in raw_paid_dates.get(key, ()))
+                               for key, day in mine)))
         paid_keys = {(r["member_id"], r["procedure_code"], r["service_date"])
                      for r in store.values() if float(r["paid_amount"] or 0) > 0}
         checks.append(("duplicate denials with nothing paid on the service key",

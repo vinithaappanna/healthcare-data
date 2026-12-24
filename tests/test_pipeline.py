@@ -483,7 +483,7 @@ def test_reconcile_passes_on_clean_store_and_catches_dropped_rows(tmp_path):
     pipe = Pipeline(tmp_path / "r.csv")
     pipe.ingest(ClaimGenerator(seed=33).claims(250))
     out = pipe.reconcile()
-    assert len(out) == 23 and all(r["ok"] for r in out)
+    assert len(out) == 31 and all(r["ok"] for r in out)
     # a blank plan_type silently drops the row from the plan views: reconcile must say so
     store = pipe.load_store()
     victim = next(iter(store.values()))
@@ -1927,3 +1927,19 @@ def test_denial_followups_by_plan_add_up_to_the_fixed_window(monkeypatch):
             for r in out["fixed_window_by_plan"]] == [("HMO", 1, 1, 0), ("PPO", 1, 0, 1)]
     md = report.render_markdown([], [], [], 0, denial_followup=out)
     assert "| PPO | 1 | 0 | 1 | 100.00% |" in md
+
+
+def test_reconcile_checks_each_plans_follow_up_against_raw_rows(tmp_path, monkeypatch):
+    pipe = Pipeline(tmp_path / "plans.csv")
+    pipe.ingest([make_valid("CLM-P1", member_id="M1", plan_type="PPO", service_date="2026-01-01", status="denied",
+                            denial_reason="timely filing exceeded", paid_amount=0, allowed_amount=0),
+                 make_valid("CLM-P2", member_id="M1", plan_type="PPO", service_date="2026-01-05"),
+                 make_valid("CLM-P3", member_id="M2", plan_type="HMO", service_date="2026-03-01")])
+    good = {r["check"]: r["ok"] for r in pipe.reconcile()}
+    assert good["denial follow-up: PPO eligible denials"] and good["denial follow-up: PPO matches within 30 days"]
+
+    real = pipe.denial_followups()
+    real["fixed_window_by_plan"][0]["with_later_paid_within_window"] = 0
+    monkeypatch.setattr(pipe, "denial_followups", lambda: real)
+    bad = [r["check"] for r in pipe.reconcile() if not r["ok"]]
+    assert bad == ["denial follow-up: PPO matches within 30 days"]
