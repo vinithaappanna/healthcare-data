@@ -1943,3 +1943,19 @@ def test_reconcile_checks_each_plans_follow_up_against_raw_rows(tmp_path, monkey
     monkeypatch.setattr(pipe, "denial_followups", lambda: real)
     bad = [r["check"] for r in pipe.reconcile() if not r["ok"]]
     assert bad == ["denial follow-up: PPO matches within 30 days"]
+
+
+def test_appeal_scenario_splits_the_queue_by_reason(tmp_path):
+    pipe = Pipeline(tmp_path / "ap.csv")
+    d = dict(status="denied", paid_amount=0, allowed_amount=0)
+    pipe.ingest([make_valid("CLM-1", billed_amount=300, denial_reason="timely filing exceeded", **d),
+                 make_valid("CLM-2", billed_amount=500, denial_reason="not medically necessary", **d),
+                 make_valid("CLM-3", billed_amount=100, denial_reason="not medically necessary", **d),
+                 make_valid("CLM-4")])
+    out = pipe.appeal_scenario()
+    assert [(r["reason"], r["denied_claims"], r["denied_billed"], r["share_of_billed_in_scope"],
+             r["largest_claim_billed"]) for r in out["by_reason"]] == [
+        ("not medically necessary", 2, 600.0, 0.6667, 500.0), ("timely filing exceeded", 1, 300.0, 0.3333, 300.0)]
+    assert sum(r["denied_billed"] for r in out["by_reason"]) == out["denied_billed_in_scope"]
+    left = pipe.appeal_scenario(exclude_reasons=("not medically necessary",))["by_reason"]
+    assert [r["reason"] for r in left] == ["timely filing exceeded"]

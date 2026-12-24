@@ -1331,12 +1331,20 @@ class Pipeline:
         if unknown:
             raise ValueError(f"unknown denial reason(s) {unknown}; denied claims in the store use {sorted(known)}")
         claims, billed = 0, 0.0
+        reasons: dict[str, list] = {}
         for row in self.load_store().values():
-            if row.get("status") != "denied" or (row.get("denial_reason") or "unspecified") in skip:
+            reason = row.get("denial_reason") or "unspecified"
+            if row.get("status") != "denied" or reason in skip:
                 continue
             claims += 1
             billed += float(row["billed_amount"] or 0)
-        return {"denied_claims_in_scope": claims, "denied_billed_in_scope": round(billed, 2),
+            reasons.setdefault(reason, []).append(float(row["billed_amount"] or 0))
+        by_reason = [{"reason": reason, "denied_claims": len(amounts), "denied_billed": round(math.fsum(amounts), 2),
+                      "share_of_billed_in_scope": round(math.fsum(amounts) / billed, 4) if billed else None,
+                      "largest_claim_billed": round(max(amounts), 2)}
+                     for reason, amounts in reasons.items()]
+        by_reason.sort(key=lambda r: (-r["denied_billed"], r["reason"]))
+        return {"by_reason": by_reason,"denied_claims_in_scope": claims, "denied_billed_in_scope": round(billed, 2),
                 "excluded_reasons": sorted(skip),
                 "scenarios": [{"overturn_rate": r, "claims_touched": round(claims * r, 1),
                                "billed_touched": round(billed * r, 2)} for r in sorted(rates)]}
