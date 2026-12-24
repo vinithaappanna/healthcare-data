@@ -1199,3 +1199,18 @@ def test_same_day_denominators_are_fixed_and_empty_groups_have_no_rate(tmp_path,
     for view in (overall, no_dups):
         assert (view['single_claims'], view['multi_claims']) == (0, 2)
         assert view['single_rate'] is None and view['p_value'] is None
+
+
+def test_dupqueue_lists_unpaid_duplicate_denial_keys_only(tmp_path, capsys):
+    path = tmp_path / "q.csv"
+    dup = dict(status="denied", denial_reason="duplicate claim", paid_amount=0, allowed_amount=0)
+    other = dict(status="denied", denial_reason="timely filing exceeded", paid_amount=0, allowed_amount=0)
+    Pipeline(path).ingest([
+        make_valid("CLM-A2", member_id="M1", **dup), make_valid("CLM-A1", member_id="M1", **other),
+        make_valid("CLM-B1", member_id="M2", paid_amount=50), make_valid("CLM-B2", member_id="M2", **dup),
+    ])
+    assert cli.main(["dupqueue"], store=path) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["count"] == 1 and out["groups"][0]["member_id"] == "M1"
+    assert [c["claim_id"] for c in out["groups"][0]["claims"]] == ["CLM-A1", "CLM-A2"]
+    assert Pipeline(path).duplicate_leakage()["nothing_paid_groups"] == 1

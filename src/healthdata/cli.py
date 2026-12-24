@@ -58,6 +58,7 @@
   python scripts/query.py roundamount   # share of claims with whole-dollar billed amounts, overall and by plan
   python scripts/query.py zerodiscount  # non-denied claims with allowed = billed, and paid = allowed, overall and by plan
   python scripts/query.py gaps         # days with no claims between first and last service date
+  python scripts/query.py dupqueue     # unpaid service keys with a duplicate-claim denial, claim IDs included
   python scripts/query.py denials      # denial categories and denied dollars by plan
 
 Read-only. All data is synthetic.
@@ -145,7 +146,7 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     sub.add_parser("stoploss").add_argument("--attachment", type=float, default=10000.0)
     sub.add_parser("originrates").add_argument("--exact", action="store_true")
     sub.add_parser("roundcheck")
-    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "batchdrift", "trendtest", "originmix", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pairs", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps", "utilization", "dxbreadth", "memberspan", "codemix", "repeatvisits", "denialfollowup", "firstclaim", "zerodiscount", "roundamount", "memberconflicts", "billedquartile", "seqgaps", "dxletter", "costspread", "codeconc", "claimconc", "arrivals", "sameday", "ageintervals", "reasonage", "reasonproc", "costproc", "planintervals", "procintervals"):
+    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "batchdrift", "trendtest", "originmix", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pairs", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps", "utilization", "dxbreadth", "memberspan", "codemix", "repeatvisits", "denialfollowup", "firstclaim", "zerodiscount", "roundamount", "memberconflicts", "billedquartile", "seqgaps", "dxletter", "costspread", "codeconc", "claimconc", "arrivals", "sameday", "ageintervals", "reasonage", "reasonproc", "costproc", "planintervals", "procintervals", "dupqueue"):
         sub.add_parser(name)        # whole-store views: no key
     args = parser.parse_args(argv)
     pipe = Pipeline(store or Path(__file__).resolve().parents[2] / "data" / "claims.csv")
@@ -423,6 +424,13 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
         print(json.dumps({**pipe.member_paid_concentration(),
                           "note": "synthetic data; paid dollars across members in this dataset, "
                                   "not a statement about any real population"}, indent=2))
+        return 0
+    if args.cmd == "dupqueue":
+        groups = pipe.duplicate_review_queue()
+        print(json.dumps({"groups": groups, "count": len(groups),
+                          "note": "synthetic data; no claim on these member/procedure/date keys has a paid amount. An original "
+                                  "may sit outside this store and claims are not linked, so this is a list to check, not proof "
+                                  "a denial was wrong. Billed is not an amount owed"}, indent=2))
         return 0
     if args.cmd == "waterfall":
         print(json.dumps(pipe.dollar_waterfall(), indent=2))

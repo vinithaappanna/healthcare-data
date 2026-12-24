@@ -2788,6 +2788,27 @@ class Pipeline:
                             "paid": round(sum(float(r["paid_amount"] or 0) for r in rows), 2)})
         return sorted(out, key=lambda g: (-g["paid"], g["member_id"], g["service_date"]))
 
+    def duplicate_review_queue(self) -> list[dict]:
+        """One row per member/procedure/date key that has a "duplicate claim"
+        denial and no paid amount on any claim. Highest duplicate-denied billed
+        dollars first. Same screen as the report counts in duplicate_leakage;
+        a list to check, not a finding that a denial was wrong."""
+        groups: dict[tuple, list[dict]] = {}
+        for row in self.load_store().values():
+            groups.setdefault((row["member_id"], row["procedure_code"], row["service_date"]), []).append(row)
+        out = []
+        for (member, procedure, date), rows in groups.items():
+            dup = [r for r in rows if r["status"] == "denied" and r["denial_reason"] == "duplicate claim"]
+            if not dup or any(float(r["paid_amount"] or 0) > 0 for r in rows):
+                continue
+            out.append({"member_id": member, "procedure_code": procedure, "service_date": date,
+                        "duplicate_denied_billed": round(math.fsum(float(r["billed_amount"] or 0) for r in dup), 2),
+                        "claims": [{"claim_id": r["claim_id"], "status": r["status"],
+                                    "denial_reason": r["denial_reason"]}
+                                   for r in sorted(rows, key=lambda r: r["claim_id"])]})
+        return sorted(out, key=lambda g: (-g["duplicate_denied_billed"], g["member_id"], g["procedure_code"],
+                                          g["service_date"]))
+
     def duplicate_leakage(self) -> dict:
         """Payment-integrity view of same member/procedure/date groups. In each
         group the first claim by claim_id is treated as the original; later
