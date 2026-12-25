@@ -378,6 +378,7 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     if args.cmd == "stoploss":
         try:
             out = pipe.stop_loss_view(args.attachment)
+            out["by_service_year"] = pipe.stop_loss_by_service_year((args.attachment,))
         except ValueError as e:
             print(json.dumps({"error": str(e)}))
             return 2

@@ -61,7 +61,7 @@ python scripts/query.py reasonproc      # does the denial-reason mix differ by p
 python scripts/query.py costproc        # network discount, member cost share and average allowed per procedure code (non-denied claims)
 python scripts/query.py planintervals   # denial rate per plan with a 95% Wilson interval and a flag vs the overall rate
 python scripts/query.py memberconc       # share of paid dollars held by the top 10% of members, plus Gini
-python scripts/query.py stoploss [--attachment 10000]   # illustrative excess-of-loss view: paid dollars above a per-member attachment point (synthetic, not annual, not a quote)
+python scripts/query.py stoploss [--attachment 10000]   # illustrative excess-of-loss view: paid dollars above a per-member attachment point (synthetic, not annual, not a quote); also split by service year, which the daily report shows at three attachment points
 python scripts/query.py appealscenario [--rates 0.05,0.1] [--exclude "Duplicate claim"]   # hypothetical review-queue sizing: billed dollars touched at assumed overturn rates (not a prediction)
 python scripts/query.py weekday          # denial rate by service weekday (synthetic, no weekday effect modeled)
 python scripts/query.py ratespread        # allowed-amount spread across plans per procedure (synthetic noise, not contract rates)

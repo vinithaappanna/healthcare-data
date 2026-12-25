@@ -164,6 +164,7 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
                                plan_denied_dollars=pipe.plan_denied_dollars(),
                                outliers=pipe.denial_rate_outliers(),
                                concentration=pipe.paid_concentration(),
+                               stop_loss_years=pipe.stop_loss_by_service_year(),
                                discounts=pipe.procedure_discounts(),
                                diagnoses=pipe.diagnosis_summary(),
                                month_dist=pipe.month_distribution(),

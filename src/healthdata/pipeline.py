@@ -1547,6 +1547,49 @@ class Pipeline:
                 "share_of_paid_above": round(sum(excess) / grand, 4),
                 "largest_excess": round(max(excess), 2) if excess else 0.0}
 
+    def stop_loss_by_service_year(self, attachments: tuple[float, ...] = (10000.0, 25000.0, 50000.0),
+                                  min_members: int = 10) -> dict:
+        """The stop-loss view with each member's paid dollars accumulated within
+        a service calendar year instead of across the whole store. Years with
+        fewer than `min_members` members or nothing paid report only their
+        counts. `months_with_claims` and `latest_service_date` show how much of
+        each year the store holds; neither establishes a complete year. Claims
+        without a usable service date are left out and counted. Illustrative,
+        synthetic data; the attachment points are parameters, not benchmarks."""
+        for a in attachments:
+            if not math.isfinite(a) or a < 0:
+                raise ValueError("attachment must be a finite non-negative number")
+        years: dict[int, dict] = {}
+        undated = 0
+        for row in self.load_store().values():
+            try:
+                day = parse_service_date(row["service_date"])
+            except ValueError:
+                undated += 1
+                continue
+            y = years.setdefault(day.year, {"claims": 0, "months": set(), "latest": day, "members": {}})
+            y["claims"] += 1
+            y["months"].add(day.month)
+            y["latest"] = max(y["latest"], day)
+            y["members"][row["member_id"]] = (y["members"].get(row["member_id"], 0.0)
+                                              + float(row["paid_amount"] or 0))
+        out = []
+        for year in sorted(years):
+            y = years[year]
+            totals = list(y["members"].values())
+            paid = sum(totals)
+            layers = []
+            if len(totals) >= min_members and paid > 0:
+                for a in attachments:
+                    excess = [v - a for v in totals if v > a]
+                    layers.append({"attachment": a, "members_above": len(excess),
+                                   "excess_paid": round(sum(excess), 2),
+                                   "share_of_paid_above": round(sum(excess) / paid, 4)})
+            out.append({"year": year, "claims": y["claims"], "members": len(totals), "paid": round(paid, 2),
+                        "months_with_claims": len(y["months"]), "latest_service_date": y["latest"].isoformat(),
+                        "layers": layers})
+        return {"years": out, "claims_without_usable_date": undated}
+
     def plan_denial_independence(self) -> dict:
         """Chi-square test of independence between plan type and denied/not
         denied. Returns the statistic, degrees of freedom and p-value, or

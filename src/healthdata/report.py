@@ -60,6 +60,7 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                     plan_denied_dollars: list[dict] | None = None,
                     outliers: list[dict] | None = None,
                     concentration: dict | None = None,
+                    stop_loss_years: dict | None = None,
                     gates: list[tuple[str, int]] | None = None,
                     denial_procs: list[dict] | None = None,
                     discounts: list[dict] | None = None,
@@ -479,6 +480,23 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
         if concentration.get("gini") is not None:
             lines += ["", f"Gini coefficient of paid per claim: **{concentration['gini']:.3f}** "
                       "(0 = every claim paid the same, 1 = one claim holds all of it; denied claims count as 0)."]
+    if stop_loss_years and any(y["layers"] for y in stop_loss_years["years"]):
+        lines += ["", "## Stop-loss sensitivity by service year", "",
+                  "Paid dollars above a per-member attachment point, adding up each member's claims within one "
+                  "service calendar year. Illustrative synthetic data: not a quote, contract terms or a forecast. "
+                  "A year's months with claims and latest service date do not show the year is complete.", "",
+                  "| Service year | Months with claims | Latest service date | Members | Attachment | Members above | "
+                  "Paid above | Share of year's paid |",
+                  "| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |"]
+        for y in stop_loss_years["years"]:
+            head = f"| {y['year']} | {y['months_with_claims']} | {y['latest_service_date']} | {y['members']} |"
+            if not y["layers"]:
+                lines.append(f"{head} not shown (too few members or nothing paid) | | | |")
+            for layer in y["layers"]:
+                lines.append(f"{head} ${layer['attachment']:,.0f} | {layer['members_above']} | "
+                             f"${layer['excess_paid']:,.0f} | {layer['share_of_paid_above']:.1%} |")
+        if stop_loss_years["claims_without_usable_date"]:
+            lines += ["", f"{stop_loss_years['claims_without_usable_date']} claims without a usable service date are left out."]
     if denial_procs:
         lines += ["", "## Procedures behind the top denial reasons", "",
                   "| Denial reason | Denials | Top procedures (share of that reason) |",

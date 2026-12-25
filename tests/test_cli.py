@@ -1229,3 +1229,25 @@ def test_dupqueue_csv_has_one_row_per_claim(tmp_path, capsys):
     rows = list(csv.DictReader(io.StringIO(capsys.readouterr().out)))
     assert [(r["group_rank"], r["claim_id"], r["billed_amount"]) for r in rows] == [
         ("1", "CLM-A1", "120.00"), ("1", "CLM-A2", "80.50")]
+
+
+def test_stop_loss_by_service_year_accumulates_within_each_year(tmp_path):
+    from healthdata.pipeline import Pipeline
+    from healthdata import report
+
+    pipe = Pipeline(tmp_path / "s.csv")
+    spec = [("MBR-0001", "2025-12-30", 800), ("MBR-0001", "2026-01-02", 700), ("MBR-0002", "2026-03-01", 2500),
+            ("MBR-0001", "2026-02-01", 600)]
+    pipe.ingest([make_valid(f"CLM-9{i:05d}", member_id=m, service_date=d, billed_amount=a + 50,
+                            allowed_amount=a + 10, paid_amount=a, status="paid", denial_reason="")
+                 for i, (m, d, a) in enumerate(spec)])
+    assert pipe.stop_loss_view(1000, min_members=2)["excess_paid"] == 1100 + 1500   # whole store pools both years
+    out = pipe.stop_loss_by_service_year((1000.0,), min_members=2)
+    y2025, y2026 = out["years"]
+    assert y2025["layers"] == [] and y2025["members"] == 1                          # too few members
+    assert y2026["layers"][0]["excess_paid"] == 300 + 1500 and y2026["layers"][0]["members_above"] == 2
+    assert y2026["months_with_claims"] == 3 and y2026["latest_service_date"] == "2026-03-01"
+    assert y2025["paid"] + y2026["paid"] == 4600 and out["claims_without_usable_date"] == 0
+    md = report.render_markdown([], [], [], 4, stop_loss_years=out)
+    assert "## Stop-loss sensitivity by service year" in md and "not shown (too few members" in md
+    assert "| 2026 | 3 | 2026-03-01 | 2 | $1,000 | 2 | $1,800 | 47.4% |" in md
