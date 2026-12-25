@@ -1926,7 +1926,9 @@ def test_denial_followups_by_plan_add_up_to_the_fixed_window(monkeypatch):
     assert [(r["plan"], r["eligible_denials"], r["excluded_recent_denials"], r["with_later_paid_within_window"])
             for r in out["fixed_window_by_plan"]] == [("HMO", 1, 1, 0), ("PPO", 1, 0, 1)]
     md = report.render_markdown([], [], [], 0, denial_followup=out)
-    assert "| PPO | 1 | 0 | 1 | 100.00% |" in md
+    hmo, ppo = out["fixed_window_by_plan"]
+    assert (hmo["low"], hmo["high"], ppo["low"], ppo["high"]) == (0.0, 0.7935, 0.2065, 1.0)   # 0/1 and 1/1
+    assert f"| PPO | 1 | 0 | 1 | 100.00% | {ppo['low']:.1%} to 100.0% |" in md
 
 
 def test_reconcile_checks_each_plans_follow_up_against_raw_rows(tmp_path, monkeypatch):

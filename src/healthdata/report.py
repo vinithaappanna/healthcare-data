@@ -430,11 +430,15 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
         if plans := denial_followup.get("fixed_window_by_plan"):
             lines += ["", "### By plan of the denied claim", "",
                       "Same eligible denials, split by the plan on the denied claim. The later match may carry a "
-                      "different plan. Reason and month mix can differ between plans, so do not read a gap as a plan effect.", "",
-                      "| Plan | Eligible denials | Recent denials excluded | Denials with later paid match | Share of eligible |",
-                      "| --- | ---: | ---: | ---: | ---: |"]
+                      "different plan. Reason and month mix can differ between plans, so do not read a gap as a plan effect. "
+                      "The 95% Wilson interval treats denials as independent, but members can have several, so it is likely "
+                      "narrower than it should be. Overlapping intervals do not show that plans are the same.", "",
+                      "| Plan | Eligible denials | Recent denials excluded | Denials with later paid match | Share of eligible | 95% interval |",
+                      "| --- | ---: | ---: | ---: | ---: | ---: |"]
             for row in plans:
                 append_followup_row(row["plan"], row)
+                span = f"{row['low']:.1%} to {row['high']:.1%}" if row.get("low") is not None else "n/a"
+                lines[-1] += f" {span} |"
         if horizons := denial_followup.get("fixed_window_cumulative"):
             lines += ["", "### Cumulative matches on the same eligible denials", "",
                       f"All rows use the same {days}-day eligible cohort. The shorter windows do not add recent "

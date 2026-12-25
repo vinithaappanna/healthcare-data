@@ -2370,6 +2370,18 @@ class Pipeline:
                     "with_later_paid_within_window": matches,
                     "share": round(matches / eligible, 4) if eligible else None}
 
+        def with_interval(row, z=1.96):
+            """Add a 95% Wilson interval to the match share; None without a denominator."""
+            total, hits = row["eligible_denials"], row["with_later_paid_within_window"]
+            row["low"] = row["high"] = None
+            if total:
+                p = hits / total
+                denom = 1 + z * z / total
+                centre = (p + z * z / (2 * total)) / denom
+                half = z * math.sqrt(p * (1 - p) / total + z * z / (4 * total * total)) / denom
+                row["low"], row["high"] = round(max(0.0, centre - half), 4), round(min(1.0, centre + half), 4)
+            return row
+
         n = len(denied)
         return {"denied_claims": n, "with_later_paid": hit_total,
                 "nearest_later_paid_lag_days": buckets, "skipped_paid_or_denied_rows": skipped,
@@ -2395,7 +2407,7 @@ class Pipeline:
                                                                         key=lambda item: (-item[1][0], item[0]))],
                 "fixed_window_by_service_month": [render_cohort("month", month, counts)
                                                    for month, counts in sorted(window_by_month.items())],
-                "fixed_window_by_plan": [render_cohort("plan", plan, counts)
+                "fixed_window_by_plan": [with_interval(render_cohort("plan", plan, counts))
                                          for plan, counts in sorted(window_by_plan.items())],
                 "by_reason": [{"reason": k, "denied": v[0], "with_later_paid": v[1],
                                "share": round(v[1] / v[0], 4)}
