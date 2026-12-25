@@ -1251,3 +1251,31 @@ def test_stop_loss_by_service_year_accumulates_within_each_year(tmp_path):
     md = report.render_markdown([], [], [], 4, stop_loss_years=out)
     assert "## Stop-loss sensitivity by service year" in md and "not shown (too few members" in md
     assert "| 2026 | 3 | 2026-03-01 | 2 | $1,000 | 2 | $1,800 | 47.4% |" in md
+
+
+def test_stop_loss_watch_uses_latest_year_and_separates_above_from_approaching(tmp_path, capsys):
+    import pytest
+    from healthdata import cli, report
+    from healthdata.pipeline import Pipeline
+
+    path = tmp_path / "s.csv"
+    pipe = Pipeline(path)
+    spec = [("MBR-0001", "2025-11-01", 5000), ("MBR-0002", "2026-03-01", 600), ("MBR-0002", "2026-04-01", 500),
+            ("MBR-0003", "2026-05-01", 1000), ("MBR-0004", "2026-06-01", 500), ("MBR-0005", "2026-07-01", 499)]
+    pipe.ingest([make_valid(f"CLM-8{i:05d}", member_id=m, service_date=d, billed_amount=a + 50,
+                            allowed_amount=a + 10, paid_amount=a, status="paid", denial_reason="")
+                 for i, (m, d, a) in enumerate(spec)])
+    out = pipe.stop_loss_watch(1000, 0.5)
+    assert (out["year"], out["above"], out["approaching"]) == (2026, 1, 2)
+    assert [(m["member_id"], m["status"], m["remaining_to_attachment"]) for m in out["members"]] == [
+        ("MBR-0002", "above", 0), ("MBR-0003", "approaching", 0), ("MBR-0004", "approaching", 500)]
+    assert cli.main(["stopwatch", "--attachment", "1000", "--csv"], store=path) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].startswith("member_id,plan_type,status") and len(lines) == 4
+    assert cli.main(["stopwatch", "--attachment", "0"], store=path) == 2
+    assert cli.main(["stopwatch", "--share", "1.5"], store=path) == 2
+    for bad in (float("nan"), -1.0):
+        with pytest.raises(ValueError):
+            pipe.stop_loss_watch(bad)
+    md = report.render_markdown([], [], [], 6, stop_loss_watches=[out])
+    assert "## Stop-loss watch list" in md and "| $1,000 | 1 | 2 |" in md

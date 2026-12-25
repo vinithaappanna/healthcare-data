@@ -16,6 +16,7 @@
   python scripts/query.py stats        # billed percentiles and plan/age-band independence tests
   python scripts/query.py costshare    # allowed, paid and member share by plan and age band (non-denied claims)
   python scripts/query.py waterfall    # billed -> allowed -> paid dollar waterfall
+  python scripts/query.py stopwatch [--attachment 50000] [--share 0.5] [--csv]   # members above or approaching an attachment in the latest service year
   python scripts/query.py stoploss [--attachment 10000]   # illustrative excess-of-loss view
   python scripts/query.py appealscenario [--rates 0.05,0.1] [--exclude REASON]   # hypothetical review-queue sizing
   python scripts/query.py profile      # column profile: blanks, distinct values, numeric range
@@ -146,6 +147,7 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
         sub.add_parser(name).add_argument("key")
     ap_ = sub.add_parser("appealscenario"); ap_.add_argument("--rates", default="0.05,0.1,0.2,0.3"); ap_.add_argument("--exclude", action="append", default=[])
     sub.add_parser("stoploss").add_argument("--attachment", type=float, default=10000.0)
+    sw = sub.add_parser("stopwatch"); sw.add_argument("--attachment", type=float, default=50000.0); sw.add_argument("--share", type=float, default=0.5); sw.add_argument("--csv", action="store_true")
     sub.add_parser("originrates").add_argument("--exact", action="store_true")
     sub.add_parser("roundcheck")
     sub.add_parser("dupqueue").add_argument("--csv", action="store_true")
@@ -374,6 +376,22 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
             return 2
         print(json.dumps({**out, "note": "hypothetical sizing of a review queue on synthetic data: the overturn rates are "
                           "assumptions, not predictions; billed dollars are not paid dollars; nothing is appealed or paid"}, indent=2))
+        return 0
+    if args.cmd == "stopwatch":
+        try:
+            out = pipe.stop_loss_watch(args.attachment, args.share)
+        except ValueError as e:
+            print(json.dumps({"error": str(e)}))
+            return 2
+        if args.csv:
+            import csv as _csv
+            fields = ["member_id", "plan_type", "status", "paid", "remaining_to_attachment", "claims", "latest_service_date"]
+            writer = _csv.DictWriter(sys.stdout, fieldnames=fields, lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(out["members"])
+            return 0
+        print(json.dumps({**out, "note": "synthetic members; paid dollars in the latest stored service year only; "
+                          "illustrative parameters, not contract terms, and no prediction of who will cross"}, indent=2))
         return 0
     if args.cmd == "stoploss":
         try:

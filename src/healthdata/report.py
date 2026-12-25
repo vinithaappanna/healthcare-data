@@ -61,6 +61,7 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                     outliers: list[dict] | None = None,
                     concentration: dict | None = None,
                     stop_loss_years: dict | None = None,
+                    stop_loss_watches: list[dict] | None = None,
                     gates: list[tuple[str, int]] | None = None,
                     denial_procs: list[dict] | None = None,
                     discounts: list[dict] | None = None,
@@ -497,6 +498,17 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                              f"${layer['excess_paid']:,.0f} | {layer['share_of_paid_above']:.1%} |")
         if stop_loss_years["claims_without_usable_date"]:
             lines += ["", f"{stop_loss_years['claims_without_usable_date']} claims without a usable service date are left out."]
+    if stop_loss_watches and any(w["year"] for w in stop_loss_watches):
+        first = next(w for w in stop_loss_watches if w["year"])
+        lines += ["", "## Stop-loss watch list", "",
+                  f"Members by paid dollars in service year {first['year']}, latest stored service date "
+                  f"{first['latest_service_date']}. Approaching means at least {first['watch_share']:.0%} of the attachment "
+                  "but not above it. Illustrative synthetic data: not contract terms, and it does not predict who will "
+                  "cross. Member list: `python scripts/query.py stopwatch --csv`.", "",
+                  "| Attachment | Members above | Members approaching |", "| --- | ---: | ---: |"]
+        for w in stop_loss_watches:
+            if w["year"]:
+                lines.append(f"| ${w['attachment']:,.0f} | {w['above']} | {w['approaching']} |")
     if denial_procs:
         lines += ["", "## Procedures behind the top denial reasons", "",
                   "| Denial reason | Denials | Top procedures (share of that reason) |",

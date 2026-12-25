@@ -1590,6 +1590,50 @@ class Pipeline:
                         "layers": layers})
         return {"years": out, "claims_without_usable_date": undated}
 
+    def stop_loss_watch(self, attachment: float = 50000.0, watch_share: float = 0.5) -> dict:
+        """Members whose paid dollars in the latest stored service year are at
+        least `watch_share` of an attachment point: the ones already above it and
+        the ones getting close. Sorted by paid, highest first. Claims without a
+        usable service date are left out and counted. Illustrative, synthetic
+        data: the attachment and share are parameters, not contract terms or a
+        notification rule, and being close does not predict crossing."""
+        if not math.isfinite(attachment) or attachment <= 0:
+            raise ValueError("attachment must be a finite positive number")
+        if not math.isfinite(watch_share) or not 0 < watch_share <= 1:
+            raise ValueError("watch share must be above 0 and at most 1")
+        dated, undated = [], 0
+        for row in self.load_store().values():
+            try:
+                dated.append((parse_service_date(row["service_date"]), row))
+            except ValueError:
+                undated += 1
+        base = {"attachment": attachment, "watch_share": watch_share, "claims_without_usable_date": undated}
+        if not dated:
+            return {**base, "year": None, "latest_service_date": None, "above": 0, "approaching": 0, "members": []}
+        latest = max(d for d, _ in dated)
+        members: dict[str, dict] = {}
+        for day, row in dated:
+            if day.year != latest.year:
+                continue
+            m = members.setdefault(row["member_id"], {"member_id": row["member_id"], "plan_type": row["plan_type"],
+                                                      "paid": 0.0, "claims": 0, "latest_service_date": day})
+            m["paid"] += float(row["paid_amount"] or 0)
+            m["claims"] += 1
+            if day >= m["latest_service_date"]:
+                m["latest_service_date"], m["plan_type"] = day, row["plan_type"]
+        watch = []
+        for m in members.values():
+            paid = round(m["paid"], 2)
+            if paid < round(attachment * watch_share, 2):
+                continue
+            watch.append({**m, "paid": paid, "status": "above" if paid > attachment else "approaching",
+                          "remaining_to_attachment": round(max(attachment - paid, 0.0), 2),
+                          "latest_service_date": m["latest_service_date"].isoformat()})
+        watch.sort(key=lambda m: (-m["paid"], m["member_id"]))
+        above = sum(m["status"] == "above" for m in watch)
+        return {**base, "year": latest.year, "latest_service_date": latest.isoformat(), "above": above,
+                "approaching": len(watch) - above, "members": watch}
+
     def plan_denial_independence(self) -> dict:
         """Chi-square test of independence between plan type and denied/not
         denied. Returns the statistic, degrees of freedom and p-value, or
