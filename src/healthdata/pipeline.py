@@ -1355,7 +1355,28 @@ class Pipeline:
                 needed += 1
             coverage.append({"share_of_billed": target, "claims_needed": needed if running else None,
                              "share_of_claims": round(needed / claims, 4) if running else None})
-        return {"largest_first_coverage": coverage, "by_reason": by_reason,"denied_claims_in_scope": claims, "denied_billed_in_scope": round(billed, 2),
+        # how old the queue is, counted from service date (the store has no denial or filing dates)
+        dates, scoped = [], []
+        for row in self.load_store().values():
+            try:
+                day = parse_service_date(row["service_date"])
+            except ValueError:
+                day = None
+            if day is not None:
+                dates.append(day)
+            if row.get("status") == "denied" and (row.get("denial_reason") or "unspecified") not in skip:
+                scoped.append((day, float(row["billed_amount"] or 0)))
+        latest = max(dates, default=None)
+        bands = [("0-30", 0, 30), ("31-90", 31, 90), ("91-180", 91, 180), ("181+", 181, None), ("no usable date", None, None)]
+        aging = []
+        for label, low, high in bands:
+            amounts = [amount for day, amount in scoped
+                       if (day is None if low is None else
+                           day is not None and low <= (latest - day).days and (high is None or (latest - day).days <= high))]
+            aging.append({"days_since_service": label, "denied_claims": len(amounts),
+                          "denied_billed": round(math.fsum(amounts), 2)})
+        return {"age_as_of_latest_service_date": latest.isoformat() if latest else None, "by_service_age": aging,
+                "largest_first_coverage": coverage, "by_reason": by_reason,"denied_claims_in_scope": claims, "denied_billed_in_scope": round(billed, 2),
                 "excluded_reasons": sorted(skip),
                 "scenarios": [{"overturn_rate": r, "claims_touched": round(claims * r, 1),
                                "billed_touched": round(billed * r, 2)} for r in sorted(rates)]}

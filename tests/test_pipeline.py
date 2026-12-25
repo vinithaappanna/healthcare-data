@@ -1972,3 +1972,16 @@ def test_appeal_scenario_counts_largest_claims_needed_for_billed_share(tmp_path)
         {"share_of_billed": 0.8, "claims_needed": 2, "share_of_claims": 0.4}]
     empty = Pipeline(tmp_path / "none.csv").appeal_scenario()["largest_first_coverage"]
     assert [c["claims_needed"] for c in empty] == [None, None]
+
+
+def test_appeal_scenario_ages_the_queue_from_service_date(tmp_path):
+    pipe = Pipeline(tmp_path / "age.csv")
+    d = dict(status="denied", paid_amount=0, allowed_amount=0, denial_reason="timely filing exceeded")
+    dates = ["2026-07-01", "2026-06-01", "2026-05-31", "2026-04-02", "2026-04-01", "2026-01-02", "2026-01-01"]
+    pipe.ingest([make_valid(f"CLM-{i}", service_date=day, billed_amount=100, **d) for i, day in enumerate(dates)])
+    out = pipe.appeal_scenario()
+    assert out["age_as_of_latest_service_date"] == "2026-07-01"
+    # ages in days: 0, 30, 31, 90, 91, 180, 181
+    assert [b["denied_claims"] for b in out["by_service_age"]] == [2, 2, 2, 1, 0]
+    assert sum(b["denied_billed"] for b in out["by_service_age"]) == out["denied_billed_in_scope"]
+    assert Pipeline(tmp_path / "none.csv").appeal_scenario()["age_as_of_latest_service_date"] is None
