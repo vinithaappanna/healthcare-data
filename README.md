@@ -45,6 +45,7 @@ python scripts/query.py plan PPO          # plan lookup
 python scripts/query.py procedure 99213   # procedure lookup
 python scripts/query.py diagnosis I10     # diagnosis lookup
 python scripts/query.py dupqueue          # duplicate denials with nothing paid on the service key
+python scripts/query.py dupqueue --csv    # same list, one row per claim
 python scripts/query.py reconcile         # do all views account for the store? (exit 2 if not)
 python scripts/query.py batches           # claims per ingest batch
 python scripts/query.py roundcheck        # verify log timestamp and exact IDs; flag newer batches on that same date

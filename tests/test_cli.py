@@ -1214,3 +1214,18 @@ def test_dupqueue_lists_unpaid_duplicate_denial_keys_only(tmp_path, capsys):
     assert out["count"] == 1 and out["groups"][0]["member_id"] == "M1"
     assert [c["claim_id"] for c in out["groups"][0]["claims"]] == ["CLM-A1", "CLM-A2"]
     assert Pipeline(path).duplicate_leakage()["nothing_paid_groups"] == 1
+
+
+def test_dupqueue_csv_has_one_row_per_claim(tmp_path, capsys):
+    import csv
+    import io
+    path = tmp_path / "qc.csv"
+    d = dict(status="denied", paid_amount=0, allowed_amount=0)
+    Pipeline(path).ingest([
+        make_valid("CLM-A1", member_id="M1", billed_amount=120, denial_reason="timely filing exceeded", **d),
+        make_valid("CLM-A2", member_id="M1", billed_amount=80.5, denial_reason="duplicate claim", **d),
+    ])
+    assert cli.main(["dupqueue", "--csv"], store=path) == 0
+    rows = list(csv.DictReader(io.StringIO(capsys.readouterr().out)))
+    assert [(r["group_rank"], r["claim_id"], r["billed_amount"]) for r in rows] == [
+        ("1", "CLM-A1", "120.00"), ("1", "CLM-A2", "80.50")]

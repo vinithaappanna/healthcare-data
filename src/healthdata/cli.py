@@ -58,7 +58,7 @@
   python scripts/query.py roundamount   # share of claims with whole-dollar billed amounts, overall and by plan
   python scripts/query.py zerodiscount  # non-denied claims with allowed = billed, and paid = allowed, overall and by plan
   python scripts/query.py gaps         # days with no claims between first and last service date
-  python scripts/query.py dupqueue     # unpaid service keys with a duplicate-claim denial, claim IDs included
+  python scripts/query.py dupqueue     # unpaid service keys with a duplicate-claim denial, claim IDs included (--csv for a spreadsheet)
   python scripts/query.py denials      # denial categories and denied dollars by plan
 
 Read-only. All data is synthetic.
@@ -66,7 +66,9 @@ Read-only. All data is synthetic.
 from __future__ import annotations
 
 import argparse
+import csv
 import json
+import sys
 from pathlib import Path
 
 from .pipeline import Pipeline
@@ -146,7 +148,8 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     sub.add_parser("stoploss").add_argument("--attachment", type=float, default=10000.0)
     sub.add_parser("originrates").add_argument("--exact", action="store_true")
     sub.add_parser("roundcheck")
-    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "batchdrift", "trendtest", "originmix", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pairs", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps", "utilization", "dxbreadth", "memberspan", "codemix", "repeatvisits", "denialfollowup", "firstclaim", "zerodiscount", "roundamount", "memberconflicts", "billedquartile", "seqgaps", "dxletter", "costspread", "codeconc", "claimconc", "arrivals", "sameday", "ageintervals", "reasonage", "reasonproc", "costproc", "planintervals", "procintervals", "dupqueue"):
+    sub.add_parser("dupqueue").add_argument("--csv", action="store_true")
+    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "batchdrift", "trendtest", "originmix", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pairs", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps", "utilization", "dxbreadth", "memberspan", "codemix", "repeatvisits", "denialfollowup", "firstclaim", "zerodiscount", "roundamount", "memberconflicts", "billedquartile", "seqgaps", "dxletter", "costspread", "codeconc", "claimconc", "arrivals", "sameday", "ageintervals", "reasonage", "reasonproc", "costproc", "planintervals", "procintervals"):
         sub.add_parser(name)        # whole-store views: no key
     args = parser.parse_args(argv)
     pipe = Pipeline(store or Path(__file__).resolve().parents[2] / "data" / "claims.csv")
@@ -427,6 +430,15 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
         return 0
     if args.cmd == "dupqueue":
         groups = pipe.duplicate_review_queue()
+        if args.csv:
+            # one row per claim and no repeated group totals, so billed_amount can be summed safely
+            writer = csv.writer(sys.stdout, lineterminator="\n")
+            writer.writerow(["group_rank", "member_id", "procedure_code", "service_date",
+                             "claim_id", "status", "denial_reason", "billed_amount"])
+            for rank, g in enumerate(groups, 1):
+                writer.writerows([rank, g["member_id"], g["procedure_code"], g["service_date"], c["claim_id"],
+                                  c["status"], c["denial_reason"], f"{c['billed_amount']:.2f}"] for c in g["claims"])
+            return 0
         print(json.dumps({"groups": groups, "count": len(groups),
                           "note": "synthetic data; no claim on these member/procedure/date keys has a paid amount. An original "
                                   "may sit outside this store and claims are not linked, so this is a list to check, not proof "

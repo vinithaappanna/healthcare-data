@@ -2836,7 +2836,8 @@ class Pipeline:
             out.append({"member_id": member, "procedure_code": procedure, "service_date": date,
                         "duplicate_denied_billed": round(math.fsum(float(r["billed_amount"] or 0) for r in dup), 2),
                         "claims": [{"claim_id": r["claim_id"], "status": r["status"],
-                                    "denial_reason": r["denial_reason"]}
+                                    "denial_reason": r["denial_reason"],
+                                    "billed_amount": round(float(r["billed_amount"] or 0), 2)}
                                    for r in sorted(rows, key=lambda r: r["claim_id"])]})
         return sorted(out, key=lambda g: (-g["duplicate_denied_billed"], g["member_id"], g["procedure_code"],
                                           g["service_date"]))
