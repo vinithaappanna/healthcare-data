@@ -875,6 +875,42 @@ class Pipeline:
                 "change": round(paid1 - paid0, 2), "volume_effect": round((n1 - n0) * a0, 2),
                 "mix_effect": round(mix, 2), "paid_per_claim_effect": round(rate, 2)}
 
+    def stop_loss_drivers(self, attachment: float = 50000.0) -> dict:
+        """Paid dollars by procedure for members above an attachment point in
+        the latest stored service year, next to the same split for all other
+        members. Membership in the top group is defined by paid dollars, so
+        costly procedures are expected to dominate it; this shows what the
+        dollars are, not why a member got there. Returns {"procedures": []}
+        when nobody is above. Synthetic data."""
+        watch = self.stop_loss_watch(attachment, 1.0)
+        above = {m["member_id"] for m in watch["members"] if m["status"] == "above"}
+        if not above:
+            return {"attachment": attachment, "year": watch["year"], "members_above": 0, "procedures": []}
+        paid: dict[str, list] = {}
+        for row in self.load_store().values():
+            try:
+                day = parse_service_date(row["service_date"])
+            except ValueError:
+                continue
+            if day.year != watch["year"]:
+                continue
+            cell = paid.setdefault(row["procedure_code"], [0.0, 0.0, set()])
+            top = row["member_id"] in above
+            amount = float(row["paid_amount"] or 0)
+            cell[0 if top else 1] += amount
+            if top and amount > 0:
+                cell[2].add(row["member_id"])
+        total_top = sum(c[0] for c in paid.values())
+        total_rest = sum(c[1] for c in paid.values())
+        procedures = [{"procedure": code, "paid_above_group": round(t, 2),
+                       "share_above_group": t / total_top if total_top else 0.0,
+                       "share_rest": r / total_rest if total_rest else 0.0,
+                       "members_above_with_it": len(members)}
+                      for code, (t, r, members) in paid.items()]
+        procedures.sort(key=lambda p: (-p["paid_above_group"], p["procedure"]))
+        return {"attachment": attachment, "year": watch["year"], "members_above": len(above),
+                "paid_above_group": round(total_top, 2), "procedures": procedures}
+
     def plan_denial_intervals(self, z: float = 1.96) -> list[dict]:
         """Denial rate per plan with a Wilson score interval (95% by default),
         so small plans are not over-read. Plans are 'distinguishable' from the

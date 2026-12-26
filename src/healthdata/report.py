@@ -64,6 +64,7 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                     stop_loss_watches: list[dict] | None = None,
                     reason_shift: dict | None = None,
                     paid_bridge: dict | None = None,
+                    stop_loss_drivers: dict | None = None,
                     gates: list[tuple[str, int]] | None = None,
                     denial_procs: list[dict] | None = None,
                     discounts: list[dict] | None = None,
@@ -512,6 +513,18 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
         for w in stop_loss_watches:
             if w["year"]:
                 lines.append(f"| ${w['attachment']:,.0f} | {w['above']} | {w['approaching']} |")
+    if stop_loss_drivers and stop_loss_drivers["procedures"]:
+        d = stop_loss_drivers
+        lines += ["", "## What the dollars are for members above the attachment", "",
+                  f"Members above ${d['attachment']:,.0f} paid in service year {d['year']}: {d['members_above']}, with "
+                  f"${d['paid_above_group']:,.0f} paid in total (all of it, not only the part above the attachment). "
+                  "The group is picked by paid dollars, so costly procedures are expected to lead it. It does not show "
+                  "why anyone crossed. Top five procedures, synthetic data.", "",
+                  "| Procedure | Paid for this group | Share of group's paid | Share of everyone else's paid | "
+                  "Members in group with it |", "| --- | ---: | ---: | ---: | ---: |"]
+        for p in d["procedures"][:5]:
+            lines.append(f"| {p['procedure']} | ${p['paid_above_group']:,.0f} | {p['share_above_group']:.1%} | "
+                         f"{p['share_rest']:.1%} | {p['members_above_with_it']} |")
     if denial_procs:
         lines += ["", "## Procedures behind the top denial reasons", "",
                   "| Denial reason | Denials | Top procedures (share of that reason) |",

@@ -1347,3 +1347,24 @@ def test_paid_change_bridge_parts_add_up_and_separate_volume_mix_and_rate(tmp_pa
     md = report.render_markdown([], [], [], 9, paid_bridge=out)
     assert "## What moved paid dollars" in md and "| Procedure mix | $70 |" in md
     assert Pipeline(tmp_path / "empty.csv").paid_change_bridge() == {}
+
+
+def test_stop_loss_drivers_splits_paid_by_procedure_for_members_above(tmp_path):
+    from healthdata.pipeline import Pipeline
+    from healthdata import report
+
+    pipe = Pipeline(tmp_path / "s.csv")
+    spec = [("MBR-0001", "27447", 900), ("MBR-0001", "99213", 200), ("MBR-0002", "99213", 300),
+            ("MBR-0003", "27447", 100)]
+    pipe.ingest([make_valid(f"CLM-4{i:05d}", member_id=m, procedure_code=c, service_date="2026-05-01",
+                            billed_amount=a + 50, allowed_amount=a + 10, paid_amount=a, status="paid", denial_reason="")
+                 for i, (m, c, a) in enumerate(spec)])
+    out = pipe.stop_loss_drivers(1000)
+    assert out["members_above"] == 1 and out["paid_above_group"] == 1100
+    top, second = out["procedures"]
+    assert (top["procedure"], top["paid_above_group"], top["members_above_with_it"]) == ("27447", 900, 1)
+    assert round(top["share_above_group"], 4) == round(900 / 1100, 4) and top["share_rest"] == 0.25
+    assert second["share_rest"] == 0.75
+    md = report.render_markdown([], [], [], 4, stop_loss_drivers=out)
+    assert "## What the dollars are for members above the attachment" in md and "| 27447 | $900 |" in md
+    assert pipe.stop_loss_drivers(5000)["procedures"] == []
