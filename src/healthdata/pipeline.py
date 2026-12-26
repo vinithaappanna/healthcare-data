@@ -784,6 +784,54 @@ class Pipeline:
                for p in plans.values()]
         return sorted(out, key=lambda r: (-r["claims"], r["plan"]))
 
+    def denial_reason_shift(self, z: float = 1.96) -> dict:
+        """Change in each denial reason's share of all claims between the two
+        latest ended service months, with a Newcombe interval (built from
+        Wilson intervals) for the difference. The month of the latest stored
+        service date is treated as not ended. Returns {"rows": []} when there
+        are no two consecutive ended months. One interval per reason with no
+        multiple-comparison adjustment, and claims counted as independent
+        although members hold many, so some intervals will exclude zero by
+        chance. Synthetic data; it describes the store, not a cause."""
+        months: dict[tuple[int, int], dict] = {}
+        for r in self.load_store().values():
+            try:
+                day = parse_service_date(r["service_date"])
+            except ValueError:
+                continue
+            m = months.setdefault((day.year, day.month), {"claims": 0, "reasons": Counter()})
+            m["claims"] += 1
+            if r["status"] == "denied":
+                m["reasons"][r["denial_reason"] or "no reason recorded"] += 1
+        ended = sorted(months)[:-1]
+        if len(ended) < 2:
+            return {"rows": []}
+        prev_key, cur_key = ended[-2], ended[-1]
+        if cur_key[0] * 12 + cur_key[1] - (prev_key[0] * 12 + prev_key[1]) != 1:
+            return {"rows": []}
+        prev, cur = months[prev_key], months[cur_key]
+
+        def wilson(k, n):
+            p = k / n
+            denom = 1 + z * z / n
+            centre = (p + z * z / (2 * n)) / denom
+            half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / denom
+            return p, max(0.0, centre - half), min(1.0, centre + half)
+
+        rows = []
+        for reason in set(prev["reasons"]) | set(cur["reasons"]):
+            p1, l1, u1 = wilson(cur["reasons"][reason], cur["claims"])
+            p0, l0, u0 = wilson(prev["reasons"][reason], prev["claims"])
+            diff = p1 - p0
+            low = diff - math.sqrt((p1 - l1) ** 2 + (u0 - p0) ** 2)
+            high = diff + math.sqrt((u1 - p1) ** 2 + (p0 - l0) ** 2)
+            rows.append({"reason": reason, "previous": prev["reasons"][reason], "current": cur["reasons"][reason],
+                         "previous_share": p0, "current_share": p1, "change": diff, "low": low, "high": high,
+                         "excludes_zero": low > 0 or high < 0})
+        rows.sort(key=lambda r: (-abs(r["change"]), r["reason"]))
+        return {"previous_month": "%04d-%02d" % prev_key, "current_month": "%04d-%02d" % cur_key,
+                "previous_claims": prev["claims"], "current_claims": cur["claims"], "rows": rows}
+
     def plan_denial_intervals(self, z: float = 1.96) -> list[dict]:
         """Denial rate per plan with a Wilson score interval (95% by default),
         so small plans are not over-read. Plans are 'distinguishable' from the

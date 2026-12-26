@@ -62,6 +62,7 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                     concentration: dict | None = None,
                     stop_loss_years: dict | None = None,
                     stop_loss_watches: list[dict] | None = None,
+                    reason_shift: dict | None = None,
                     gates: list[tuple[str, int]] | None = None,
                     denial_procs: list[dict] | None = None,
                     discounts: list[dict] | None = None,
@@ -630,6 +631,20 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
         for a in age_denials:
             lines.append(f"| {a['age_band']} | {a['claims']} | {a['denied']} | "
                          f"{a['denial_rate']:.1%} | {a['top_reason'] or '-'} |")
+    if reason_shift and reason_shift.get("rows"):
+        rs = reason_shift
+        lines += ["", "## Denial-reason shift, latest two ended months", "",
+                  f"Each reason's share of all claims, {rs['previous_month']} ({rs['previous_claims']:,} claims) to "
+                  f"{rs['current_month']} ({rs['current_claims']:,} claims), with a 95% interval for the change. "
+                  "Several reasons are tested at once without adjustment and claims from one member are treated as "
+                  "independent, so read an interval that excludes zero as a prompt to look, not a finding. "
+                  "Synthetic data.", "",
+                  f"| Reason | {rs['previous_month']} | {rs['current_month']} | Change (points) | 95% interval (points) |",
+                  "| --- | ---: | ---: | ---: | ---: |"]
+        for r in rs["rows"]:
+            lines.append(f"| {r['reason']} | {r['previous']} ({r['previous_share']:.2%}) | "
+                         f"{r['current']} ({r['current_share']:.2%}) | {r['change'] * 100:+.2f} | "
+                         f"{r['low'] * 100:+.2f} to {r['high'] * 100:+.2f} |")
     if trend and len(trend) > 1:
         def fmt(v, suffix=""):
             return "-" if v is None else f"{v:+.1%}" if suffix == "%" else f"{v:+.2f} pp"

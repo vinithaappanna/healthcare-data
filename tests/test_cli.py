@@ -1298,3 +1298,30 @@ def test_member_paid_chart_needs_paid_members_and_the_low_share_keeps_them_all(t
     assert report.plot_member_paid_distribution(watch, out) and out.stat().st_size > 0
     empty = Pipeline(tmp_path / "e.csv").stop_loss_watch(50000.0, 1e-7)
     assert not report.plot_member_paid_distribution(empty, tmp_path / "none.png")
+
+
+def test_denial_reason_shift_compares_the_two_latest_ended_months(tmp_path):
+    from healthdata.pipeline import Pipeline
+    from healthdata import report
+
+    pipe = Pipeline(tmp_path / "s.csv")
+    # month -> (claims, timely-filing denials); December is the latest stored month, so not ended
+    spec = {"2026-10": (20, 2), "2026-11": (25, 10), "2026-12": (3, 3)}
+    rows, i = [], 0
+    for month, (n, d) in spec.items():
+        for k in range(n):
+            denied = k < d
+            rows.append(make_valid(f"CLM-6{i:05d}", service_date=f"{month}-05", billed_amount=100,
+                                   allowed_amount=80, paid_amount=0 if denied else 80,
+                                   status="denied" if denied else "paid",
+                                   denial_reason="timely filing exceeded" if denied else ""))
+            i += 1
+    pipe.ingest(rows)
+    out = pipe.denial_reason_shift()
+    assert (out["previous_month"], out["current_month"]) == ("2026-10", "2026-11")
+    (row,) = out["rows"]
+    assert (row["previous"], row["current"]) == (2, 10) and round(row["change"], 4) == 0.3
+    assert 0 < row["low"] < row["change"] < row["high"] and row["excludes_zero"]
+    md = report.render_markdown([], [], [], 48, reason_shift=out)
+    assert "## Denial-reason shift" in md and "| 2 (10.00%) | 10 (40.00%) | +30.00 |" in md
+    assert Pipeline(tmp_path / "empty.csv").denial_reason_shift() == {"rows": []}
