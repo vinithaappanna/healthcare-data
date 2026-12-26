@@ -63,6 +63,7 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                     stop_loss_years: dict | None = None,
                     stop_loss_watches: list[dict] | None = None,
                     reason_shift: dict | None = None,
+                    paid_bridge: dict | None = None,
                     gates: list[tuple[str, int]] | None = None,
                     denial_procs: list[dict] | None = None,
                     discounts: list[dict] | None = None,
@@ -645,6 +646,22 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
             lines.append(f"| {r['reason']} | {r['previous']} ({r['previous_share']:.2%}) | "
                          f"{r['current']} ({r['current_share']:.2%}) | {r['change'] * 100:+.2f} | "
                          f"{r['low'] * 100:+.2f} to {r['high'] * 100:+.2f} |")
+    if paid_bridge:
+        b = paid_bridge
+
+        def money(v):
+            return f"-${abs(v):,.0f}" if round(v) < 0 else f"${v:,.0f}"
+
+        lines += ["", "## What moved paid dollars, latest two ended months", "",
+                  f"Paid went from {money(b['previous_paid'])} on {b['previous_claims']:,} claims ({b['previous_month']}) "
+                  f"to {money(b['current_paid'])} on {b['current_claims']:,} claims ({b['current_month']}). The three parts "
+                  "add up to the change (rounding aside). Synthetic data: monthly claim volume follows how batches "
+                  "were generated and months differ in length, so do not read volume as utilization.", "",
+                  "| Part | Paid dollars |", "| --- | ---: |",
+                  f"| Claim volume | {money(b['volume_effect'])} |",
+                  f"| Procedure mix | {money(b['mix_effect'])} |",
+                  f"| Paid per claim within procedure (includes denial changes) | {money(b['paid_per_claim_effect'])} |",
+                  f"| Total change | {money(b['change'])} |"]
     if trend and len(trend) > 1:
         def fmt(v, suffix=""):
             return "-" if v is None else f"{v:+.1%}" if suffix == "%" else f"{v:+.2f} pp"

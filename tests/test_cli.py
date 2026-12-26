@@ -1325,3 +1325,25 @@ def test_denial_reason_shift_compares_the_two_latest_ended_months(tmp_path):
     md = report.render_markdown([], [], [], 48, reason_shift=out)
     assert "## Denial-reason shift" in md and "| 2 (10.00%) | 10 (40.00%) | +30.00 |" in md
     assert Pipeline(tmp_path / "empty.csv").denial_reason_shift() == {"rows": []}
+
+
+def test_paid_change_bridge_parts_add_up_and_separate_volume_mix_and_rate(tmp_path):
+    from healthdata.pipeline import Pipeline
+    from healthdata import report
+
+    pipe = Pipeline(tmp_path / "s.csv")
+    # (month, procedure, paid); December is the latest stored month, so not ended
+    spec = [("2026-10", "99213", 100), ("2026-10", "99213", 100), ("2026-10", "93000", 40), ("2026-10", "93000", 40),
+            ("2026-11", "99213", 110), ("2026-11", "99213", 110), ("2026-11", "99213", 110), ("2026-11", "71046", 50),
+            ("2026-12", "99213", 999)]
+    pipe.ingest([make_valid(f"CLM-5{i:05d}", service_date=f"{m}-05", procedure_code=code, billed_amount=paid + 50,
+                            allowed_amount=paid + 10, paid_amount=paid, status="paid", denial_reason="")
+                 for i, (m, code, paid) in enumerate(spec)])
+    out = pipe.paid_change_bridge()
+    assert (out["previous_paid"], out["current_paid"], out["change"]) == (280, 380, 100)
+    assert out["volume_effect"] == 0                      # four claims both months
+    assert out["mix_effect"] == 70                        # 3x100 + 1x50 at old or new-code prices, less 280
+    assert out["paid_per_claim_effect"] == 30             # 99213 up $10 on three claims
+    md = report.render_markdown([], [], [], 9, paid_bridge=out)
+    assert "## What moved paid dollars" in md and "| Procedure mix | $70 |" in md
+    assert Pipeline(tmp_path / "empty.csv").paid_change_bridge() == {}

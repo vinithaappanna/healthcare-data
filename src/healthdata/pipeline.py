@@ -832,6 +832,49 @@ class Pipeline:
         return {"previous_month": "%04d-%02d" % prev_key, "current_month": "%04d-%02d" % cur_key,
                 "previous_claims": prev["claims"], "current_claims": cur["claims"], "rows": rows}
 
+    def paid_change_bridge(self) -> dict:
+        """Split the change in paid dollars between the two latest ended service
+        months into three parts that add up exactly: claim volume, procedure
+        mix, and paid per claim within procedure (which includes denial-rate
+        changes, since a denied claim pays nothing). The month of the latest
+        stored service date is treated as not ended. Returns {} when there are
+        no two consecutive ended months. Synthetic data: monthly volume here
+        follows how batches were generated, not real utilization."""
+        months: dict[tuple[int, int], dict] = {}
+        for r in self.load_store().values():
+            try:
+                day = parse_service_date(r["service_date"])
+            except ValueError:
+                continue
+            cell = months.setdefault((day.year, day.month), {}).setdefault(r["procedure_code"], [0, 0.0])
+            cell[0] += 1
+            cell[1] += float(r["paid_amount"] or 0)
+        ended = sorted(months)[:-1]
+        if len(ended) < 2:
+            return {}
+        prev_key, cur_key = ended[-2], ended[-1]
+        if cur_key[0] * 12 + cur_key[1] - (prev_key[0] * 12 + prev_key[1]) != 1:
+            return {}
+        prev, cur = months[prev_key], months[cur_key]
+        n0, n1 = sum(n for n, _ in prev.values()), sum(n for n, _ in cur.values())
+        paid0, paid1 = sum(p for _, p in prev.values()), sum(p for _, p in cur.values())
+        a0 = paid0 / n0
+        mix = rate = 0.0
+        for code in set(prev) | set(cur):
+            c0, p0 = prev.get(code, (0, 0.0))
+            c1, p1 = cur.get(code, (0, 0.0))
+            # A procedure new this month has no earlier average; using its own
+            # puts all of its effect in mix and none in paid per claim.
+            base = p0 / c0 if c0 else p1 / c1
+            mix += n1 * (c1 / n1 - c0 / n0) * base
+            if c1:
+                rate += c1 * (p1 / c1 - base)
+        return {"previous_month": "%04d-%02d" % prev_key, "current_month": "%04d-%02d" % cur_key,
+                "previous_claims": n0, "current_claims": n1,
+                "previous_paid": round(paid0, 2), "current_paid": round(paid1, 2),
+                "change": round(paid1 - paid0, 2), "volume_effect": round((n1 - n0) * a0, 2),
+                "mix_effect": round(mix, 2), "paid_per_claim_effect": round(rate, 2)}
+
     def plan_denial_intervals(self, z: float = 1.96) -> list[dict]:
         """Denial rate per plan with a Wilson score interval (95% by default),
         so small plans are not over-read. Plans are 'distinguishable' from the
