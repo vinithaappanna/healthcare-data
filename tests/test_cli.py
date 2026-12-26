@@ -1279,3 +1279,22 @@ def test_stop_loss_watch_uses_latest_year_and_separates_above_from_approaching(t
             pipe.stop_loss_watch(bad)
     md = report.render_markdown([], [], [], 6, stop_loss_watches=[out])
     assert "## Stop-loss watch list" in md and "| $1,000 | 1 | 2 |" in md
+
+
+def test_member_paid_chart_needs_paid_members_and_the_low_share_keeps_them_all(tmp_path):
+    from healthdata import report
+    from healthdata.pipeline import Pipeline
+
+    pipe = Pipeline(tmp_path / "s.csv")
+    spec = [("MBR-0001", 0.01), ("MBR-0002", 60000), ("MBR-0003", 0)]
+    pipe.ingest([make_valid(f"CLM-7{i:05d}", member_id=m, service_date="2026-05-01", billed_amount=a + 50,
+                            allowed_amount=a + 10, paid_amount=a, status="paid" if a else "denied",
+                            denial_reason="" if a else "timely filing exceeded")
+                 for i, (m, a) in enumerate(spec)])
+    watch = pipe.stop_loss_watch(50000.0, 1e-7)
+    assert watch["members_in_year"] == 3
+    assert [m["member_id"] for m in watch["members"] if m["paid"] > 0] == ["MBR-0002", "MBR-0001"]
+    out = tmp_path / "m.png"
+    assert report.plot_member_paid_distribution(watch, out) and out.stat().st_size > 0
+    empty = Pipeline(tmp_path / "e.csv").stop_loss_watch(50000.0, 1e-7)
+    assert not report.plot_member_paid_distribution(empty, tmp_path / "none.png")

@@ -1632,7 +1632,7 @@ class Pipeline:
         watch.sort(key=lambda m: (-m["paid"], m["member_id"]))
         above = sum(m["status"] == "above" for m in watch)
         return {**base, "year": latest.year, "latest_service_date": latest.isoformat(), "above": above,
-                "approaching": len(watch) - above, "members": watch}
+                "approaching": len(watch) - above, "members_in_year": len(members), "members": watch}
 
     def plan_denial_independence(self) -> dict:
         """Chi-square test of independence between plan type and denied/not

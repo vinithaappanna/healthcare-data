@@ -501,6 +501,7 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
     if stop_loss_watches and any(w["year"] for w in stop_loss_watches):
         first = next(w for w in stop_loss_watches if w["year"])
         lines += ["", "## Stop-loss watch list", "",
+                  "![Paid per member with attachment lines](member_paid_distribution.png)", "",
                   f"Members by paid dollars in service year {first['year']}, latest stored service date "
                   f"{first['latest_service_date']}. Approaching means at least {first['watch_share']:.0%} of the attachment "
                   "but not above it. Illustrative synthetic data: not contract terms, and it does not predict who will "
@@ -822,6 +823,36 @@ def plot_paid_concentration(curve: list[tuple[float, float]], out_path) -> bool:
     ax.set_xlim(0, 100)
     ax.set_ylim(0, 100)
     ax.legend(loc="lower right", fontsize=8)
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=120)
+    plt.close(fig)
+    return True
+
+
+def plot_member_paid_distribution(watch: dict, out_path, lines: tuple[float, ...] = (25000.0, 50000.0),
+                                  bin_width: float = 5000.0) -> bool:
+    """Histogram of paid dollars per member in the watch view's service year,
+    with vertical lines at illustrative attachment points. Needs a watch built
+    with a share small enough to include every member with paid dollars
+    (`all_paid`). Members with nothing paid are not in the histogram and are
+    counted in the title. Synthetic data."""
+    paid = [m["paid"] for m in watch["members"] if m["paid"] > 0]
+    if not paid or not watch["year"]:
+        return False
+    zero = watch["members_in_year"] - len(paid)
+    top = (int(max(max(paid), *lines) // bin_width) + 1) * bin_width
+    edges = [i * bin_width for i in range(int(top // bin_width) + 1)]
+    fig, ax = plt.subplots(figsize=(9, 4.4))
+    ax.hist(paid, bins=edges, color="#1971c2", edgecolor="white")
+    for x in lines:
+        above = sum(v > x for v in paid)
+        ax.axvline(x, color="#e8590c", linestyle="--")
+        ax.text(x, 0.96, f" ${x:,.0f}: {above} above", transform=ax.get_xaxis_transform(), va="top", fontsize=9)
+    ax.xaxis.set_major_formatter(lambda v, _pos: f"${v / 1000:,.0f}K")
+    ax.set_xlabel(f"Paid per member in service year {watch['year']} (bins of ${bin_width:,.0f})")
+    ax.set_ylabel("Members")
+    ax.set_title(f"Paid per member, {watch['year']} through {watch['latest_service_date']} (synthetic)\n"
+                 f"{len(paid):,} members with paid dollars; members with none (not shown): {zero:,}", fontsize=11)
     fig.tight_layout()
     fig.savefig(out_path, dpi=120)
     plt.close(fig)

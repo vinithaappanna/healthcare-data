@@ -206,6 +206,10 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
     if report.plot_monthly_financials(monthly, REPORTS / "monthly_financials.png",
                                       snapshot_date=today, latest_service_date=latest_service_date):
         print("wrote financials chart")
+    # A share this small keeps every member with at least a cent paid.
+    if report.plot_member_paid_distribution(pipe.stop_loss_watch(50000.0, 1e-7),
+                                            REPORTS / "member_paid_distribution.png"):
+        print("wrote member paid chart")
     if report.plot_paid_concentration(pipe.paid_curve(), REPORTS / "paid_concentration.png"):
         print("wrote concentration chart")
     if report.plot_plan_denial_rates(pipe.plan_performance(), REPORTS / "plan_denial_rates.png"):
