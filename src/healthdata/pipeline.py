@@ -7,6 +7,7 @@ nothing (dedupe on claim_id).
 from __future__ import annotations
 
 import math
+import re
 
 import calendar
 import csv
@@ -1716,6 +1717,43 @@ class Pipeline:
                         "months_with_claims": len(y["months"]), "latest_service_date": y["latest"].isoformat(),
                         "layers": layers})
         return {"years": out, "claims_without_usable_date": undated}
+
+    def stop_loss_new_crossers(self, attachment: float = 50000.0) -> dict:
+        """Members who are above `attachment` in the latest stored service year
+        only when the latest ingest batch is counted. The batch is the highest
+        CLM-yymmdd-Bnn claim id prefix; other ids are never the latest batch.
+        A batch can carry back-dated service, so "new" means new to this store,
+        not newly incurred. Illustrative, synthetic data."""
+        if not math.isfinite(attachment) or attachment <= 0:
+            raise ValueError("attachment must be a finite positive number")
+        dated, batches = [], {}
+        for row in self.load_store().values():
+            found = re.match(r"^CLM-(\d{5})-B(\d+)-", row["claim_id"])
+            if found:
+                batches[found.group(0)[:-1]] = (int(found.group(1)), int(found.group(2)))
+            try:
+                dated.append((parse_service_date(row["service_date"]), row))
+            except ValueError:
+                continue
+        out = {"attachment": attachment, "batch": None, "year": None, "members": []}
+        if not dated or not batches:
+            return out
+        batch = max(batches, key=batches.get)
+        year = max(d for d, _ in dated).year
+        before, added = {}, {}
+        for day, row in dated:
+            if day.year != year:
+                continue
+            target = added if row["claim_id"].startswith(batch + "-") else before
+            target.setdefault(row["member_id"], []).append(float(row["paid_amount"] or 0))
+        for member, paid in added.items():
+            prior = round(math.fsum(before.get(member, [])), 2)
+            now = round(math.fsum(before.get(member, []) + paid), 2)
+            if prior <= attachment < now:
+                out["members"].append({"member_id": member, "paid_before": prior, "paid_now": now,
+                                       "batch_paid": round(math.fsum(paid), 2)})
+        out["members"].sort(key=lambda m: (-m["paid_now"], m["member_id"]))
+        return {**out, "batch": batch, "year": year}
 
     def stop_loss_watch(self, attachment: float = 50000.0, watch_share: float = 0.5) -> dict:
         """Members whose paid dollars in the latest stored service year are at

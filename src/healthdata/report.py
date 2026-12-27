@@ -65,6 +65,7 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                     reason_shift: dict | None = None,
                     paid_bridge: dict | None = None,
                     stop_loss_drivers: dict | None = None,
+                    stop_loss_crossers: list[dict] | None = None,
                     gates: list[tuple[str, int]] | None = None,
                     denial_procs: list[dict] | None = None,
                     discounts: list[dict] | None = None,
@@ -536,6 +537,19 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
         for w in stop_loss_watches:
             if w["year"]:
                 lines.append(f"| ${w['attachment']:,.0f} | {w['above']} | {w['approaching']} |")
+    crossers = [c for c in (stop_loss_crossers or []) if c["batch"]]
+    if crossers:
+        lines += ["", "## New above an attachment with the latest batch", "",
+                  f"Members who are above the attachment in service year {crossers[0]['year']} only once batch "
+                  f"{crossers[0]['batch']} is counted. A batch can carry back-dated service, so new means new to this "
+                  "store, not newly incurred. Synthetic data; illustrative attachments, not a notification rule.", "",
+                  "| Attachment | Member | Paid before batch | Added by batch | Paid now |",
+                  "| --- | --- | ---: | ---: | ---: |"]
+        for c in crossers:
+            lines += [f"| ${c['attachment']:,.0f} | {m['member_id']} | ${m['paid_before']:,.0f} | "
+                      f"${m['batch_paid']:,.0f} | ${m['paid_now']:,.0f} |" for m in c["members"]]
+            if not c["members"]:
+                lines.append(f"| ${c['attachment']:,.0f} | none | - | - | - |")
     if stop_loss_drivers and stop_loss_drivers["procedures"]:
         d = stop_loss_drivers
         lines += ["", "## What the dollars are for members above the attachment", "",

@@ -2007,3 +2007,23 @@ def test_duplicate_leakage_splits_later_paid_dollars_by_procedure(tmp_path, monk
 
     md = report.render_markdown([], [], [], 7, dup_leakage=out)
     assert "| 99213 | 2 | $150 | 0.8% |" in md and "not a confirmed overpayment" in md
+
+
+def test_stop_loss_new_crossers_counts_only_members_the_latest_batch_moves_over(tmp_path, monkeypatch):
+    from healthdata import report
+
+    def row(cid, member, paid, day="2026-12-01"):
+        return {"claim_id": cid, "member_id": member, "service_date": day, "paid_amount": paid}
+    rows = [row("CLM-61201-B02-000001", "M1", "20000"), row("CLM-61202-B01-000001", "M1", "6000"),
+            row("CLM-61201-B02-000002", "M2", "30000"), row("CLM-61202-B01-000002", "M2", "100"),   # already above
+            row("CLM-61201-B02-000003", "M3", "24000"), row("CLM-61202-B01-000003", "M3", "1000"),  # equal is not above
+            row("CLM-61201-B02-000004", "M4", "24000", "2025-12-01"),                               # other service year
+            row("CLM-61202-B01-000004", "M4", "2000"),
+            row("CLM-00007-000001", "M5", "90000")]                                                 # legacy id, not a batch
+    pipe = Pipeline(tmp_path / "x.csv")
+    monkeypatch.setattr(pipe, "load_store", lambda: {r["claim_id"]: r for r in rows})
+    out = pipe.stop_loss_new_crossers(25000.0)
+    assert (out["batch"], out["year"]) == ("CLM-61202-B01", 2026)   # later day beats a higher batch number
+    assert out["members"] == [{"member_id": "M1", "paid_before": 20000.0, "paid_now": 26000.0, "batch_paid": 6000.0}]
+    md = report.render_markdown([], [], [], 9, stop_loss_crossers=[out, pipe.stop_loss_new_crossers(50000.0)])
+    assert "| $25,000 | M1 | $20,000 | $6,000 | $26,000 |" in md and "| $50,000 | none |" in md
