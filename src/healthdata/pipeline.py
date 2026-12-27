@@ -1755,6 +1755,44 @@ class Pipeline:
         out["members"].sort(key=lambda m: (-m["paid_now"], m["member_id"]))
         return {**out, "batch": batch, "year": year}
 
+    def stop_loss_by_plan(self, attachment: float = 50000.0, z: float = 1.96) -> dict:
+        """Per plan type, in the latest stored service year: members with a
+        claim, members above `attachment`, that share with a 95% Wilson
+        interval, and paid dollars above the attachment. Members with only
+        denied claims count in the denominator. A member is filed under the
+        plan on their latest claim. No enrollment data, so members without
+        claims are not counted. Illustrative, synthetic data."""
+        if not math.isfinite(attachment) or attachment <= 0:
+            raise ValueError("attachment must be a finite positive number")
+        dated = []
+        for row in self.load_store().values():
+            try:
+                dated.append((parse_service_date(row["service_date"]), row))
+            except ValueError:
+                continue
+        if not dated:
+            return {"attachment": attachment, "year": None, "plans": []}
+        year = max(d for d, _ in dated).year
+        members: dict[str, list] = {}
+        for day, row in sorted(dated, key=lambda x: (x[0], x[1]["claim_id"])):
+            if day.year == year:
+                m = members.setdefault(row["member_id"], [row["plan_type"], []])
+                m[0] = row["plan_type"]
+                m[1].append(float(row["paid_amount"] or 0))
+        by_plan: dict[str, list[float]] = {}
+        for plan, paid in members.values():
+            by_plan.setdefault(plan, []).append(round(math.fsum(paid), 2))
+        plans = []
+        for plan, totals in sorted(by_plan.items()):
+            n, above = len(totals), [t - attachment for t in totals if t > attachment]
+            share = len(above) / n
+            centre = (share + z * z / (2 * n)) / (1 + z * z / n)
+            half = z * math.sqrt(share * (1 - share) / n + z * z / (4 * n * n)) / (1 + z * z / n)
+            plans.append({"plan": plan, "members": n, "above": len(above), "share": share,
+                          "low": max(0.0, centre - half), "high": min(1.0, centre + half),
+                          "paid_above": round(math.fsum(above), 2)})
+        return {"attachment": attachment, "year": year, "plans": plans}
+
     def stop_loss_watch(self, attachment: float = 50000.0, watch_share: float = 0.5) -> dict:
         """Members whose paid dollars in the latest stored service year are at
         least `watch_share` of an attachment point: the ones already above it and

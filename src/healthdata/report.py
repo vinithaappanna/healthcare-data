@@ -66,6 +66,7 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                     paid_bridge: dict | None = None,
                     stop_loss_drivers: dict | None = None,
                     stop_loss_crossers: list[dict] | None = None,
+                    stop_loss_plans: list[dict] | None = None,
                     gates: list[tuple[str, int]] | None = None,
                     denial_procs: list[dict] | None = None,
                     discounts: list[dict] | None = None,
@@ -537,6 +538,18 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
         for w in stop_loss_watches:
             if w["year"]:
                 lines.append(f"| ${w['attachment']:,.0f} | {w['above']} | {w['approaching']} |")
+    plan_views = [v for v in (stop_loss_plans or []) if v["plans"]]
+    if plan_views:
+        lines += ["", "## Members above an attachment by plan", "",
+                  f"Service year {plan_views[0]['year']}. Share of members with a claim whose paid dollars are above "
+                  "the attachment, with a 95% interval. Overlapping intervals are weak evidence of a real difference "
+                  "between plans. There is no enrollment data, so this is not a rate per enrolled member. Synthetic "
+                  "data; illustrative attachments.", "",
+                  "| Attachment | Plan | Members with claims | Above | Share above (95% interval) | Paid above |",
+                  "| --- | --- | ---: | ---: | ---: | ---: |"]
+        for v in plan_views:
+            lines += [f"| ${v['attachment']:,.0f} | {r['plan']} | {r['members']} | {r['above']} | {r['share']:.1%} "
+                      f"({r['low']:.1%} to {r['high']:.1%}) | ${r['paid_above']:,.0f} |" for r in v["plans"]]
     crossers = [c for c in (stop_loss_crossers or []) if c["batch"]]
     if crossers:
         lines += ["", "## New above an attachment with the latest batch", "",

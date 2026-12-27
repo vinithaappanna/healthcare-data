@@ -2027,3 +2027,23 @@ def test_stop_loss_new_crossers_counts_only_members_the_latest_batch_moves_over(
     assert out["members"] == [{"member_id": "M1", "paid_before": 20000.0, "paid_now": 26000.0, "batch_paid": 6000.0}]
     md = report.render_markdown([], [], [], 9, stop_loss_crossers=[out, pipe.stop_loss_new_crossers(50000.0)])
     assert "| $25,000 | M1 | $20,000 | $6,000 | $26,000 |" in md and "| $50,000 | none |" in md
+
+
+def test_stop_loss_by_plan_uses_latest_year_and_keeps_unpaid_members(tmp_path, monkeypatch):
+    from healthdata import report
+
+    def row(cid, member, plan, paid, day="2026-12-01"):
+        return {"claim_id": cid, "member_id": member, "plan_type": plan, "service_date": day, "paid_amount": paid}
+    rows = [row("C1", "M1", "PPO", "20000"), row("C2", "M1", "PPO", "7000"),      # 27,000 across two claims
+            row("C3", "M2", "PPO", "25000"),                                        # equal is not above
+            row("C4", "M3", "PPO", "0"),                                            # unpaid stays in the denominator
+            row("C5", "M4", "HMO", "90000", "2025-12-01"), row("C6", "M4", "HMO", "10")]
+    pipe = Pipeline(tmp_path / "p.csv")
+    monkeypatch.setattr(pipe, "load_store", lambda: {r["claim_id"]: r for r in rows})
+    out = pipe.stop_loss_by_plan(25000.0)
+    hmo, ppo = out["plans"]
+    assert out["year"] == 2026 and (hmo["plan"], hmo["members"], hmo["above"], hmo["low"]) == ("HMO", 1, 0, 0.0)
+    assert (ppo["members"], ppo["above"], ppo["paid_above"]) == (3, 1, 2000.0)
+    assert abs(ppo["low"] - 0.0615) < 0.001 and abs(ppo["high"] - 0.7923) < 0.001   # Wilson interval for 1 of 3
+    md = report.render_markdown([], [], [], 6, stop_loss_plans=[out])
+    assert "| $25,000 | PPO | 3 | 1 | 33.3% (6.1% to 79.2%) | $2,000 |" in md and "not a rate per enrolled member" in md
