@@ -558,7 +558,8 @@ def test_duplicate_leakage_original_catch_leak_and_unsupported(tmp_path):
     assert out == {"groups": 2, "later_claims": 3, "caught": 1, "leaked_claims": 1, "leaked_paid": 40.0,
                    "unsupported_duplicate_denials": 1, "duplicate_denials_nothing_paid": 1,
                    "nothing_paid_groups": 1, "nothing_paid_billed": 100.0,
-                   "nothing_paid_by_other_claim": {"no other claim": 1}}
+                   "nothing_paid_by_other_claim": {"no other claim": 1},
+                   "leaked_by_procedure": [{"procedure": "99213", "claims": 1, "paid": 40.0}]}
     assert Pipeline(tmp_path / "e.csv").duplicate_leakage()["groups"] == 0
 
 
@@ -1985,3 +1986,22 @@ def test_appeal_scenario_ages_the_queue_from_service_date(tmp_path):
     assert [b["denied_claims"] for b in out["by_service_age"]] == [2, 2, 2, 1, 0]
     assert sum(b["denied_billed"] for b in out["by_service_age"]) == out["denied_billed_in_scope"]
     assert Pipeline(tmp_path / "none.csv").appeal_scenario()["age_as_of_latest_service_date"] is None
+
+
+def test_duplicate_leakage_splits_later_paid_dollars_by_procedure(tmp_path, monkeypatch):
+    def row(cid, member, code, paid, status="paid", reason=""):
+        return {"claim_id": cid, "member_id": member, "procedure_code": code, "service_date": "2026-12-01",
+                "paid_amount": paid, "billed_amount": "100", "status": status, "denial_reason": reason}
+    rows = [row("A1", "M1", "99213", "90"), row("A2", "M1", "99213", "80"), row("A3", "M1", "99213", "70"),
+            row("B1", "M2", "27447", "20000"), row("B2", "M2", "27447", "19000"),
+            row("C1", "M3", "93000", "40"), row("C2", "M3", "93000", "0", "denied", "duplicate claim")]
+    pipe = Pipeline(tmp_path / "c.csv")
+    monkeypatch.setattr(pipe, "load_store", lambda: {r["claim_id"]: r for r in reversed(rows)})
+    out = pipe.duplicate_leakage()
+    assert out["leaked_by_procedure"] == [{"procedure": "27447", "claims": 1, "paid": 19000.0},
+                                          {"procedure": "99213", "claims": 2, "paid": 150.0}]
+    assert sum(p["paid"] for p in out["leaked_by_procedure"]) == out["leaked_paid"]
+    from healthdata import report
+
+    md = report.render_markdown([], [], [], 7, dup_leakage=out)
+    assert "| 99213 | 2 | $150 | 0.8% |" in md and "not a confirmed overpayment" in md

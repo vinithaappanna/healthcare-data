@@ -347,6 +347,14 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                           sorted(d["nothing_paid_by_other_claim"].items(), key=lambda kv: (-kv[1], kv[0]))]
                 lines += ["", "An earlier denial for another reason may explain a repeat being marked duplicate. "
                           "These claims are not linked, and claim order here does not show which came first."]
+        if d.get("leaked_by_procedure"):
+            lines += ["", "Where the later paid dollars sit, by procedure. Later means a higher claim ID in the same "
+                      "group. Paid is what to review, not a confirmed overpayment.", "",
+                      "| Procedure | Later paid claims | Paid to review | Share of paid to review |",
+                      "| --- | ---: | ---: | ---: |"]
+            lines += [f"| {p['procedure']} | {p['claims']} | ${p['paid']:,.0f} | "
+                      f"{(p['paid'] / d['leaked_paid'] if d['leaked_paid'] else 0):.1%} |"
+                      for p in d["leaked_by_procedure"]]
     if member_dist and any(b["members"] for b in member_dist):
         lines += ["", "## Members by number of claims", "",
                   "How many claims each synthetic member has, and where paid dollars sit. "

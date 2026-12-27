@@ -3094,6 +3094,8 @@ class Pipeline:
         group the first claim by claim_id is treated as the original; later
         claims that still paid are potential leakage (dollars to review), and
         later claims denied as "duplicate claim" are catches. Also counts
+        leaked_by_procedure splits the later paid claims and dollars by procedure
+        code (largest dollars first). Also counts
         claims denied as "duplicate claim" that have no matching sibling at all
         (denials the data cannot support). Separately counts duplicate denials
         in groups where no stored claim has any paid amount, so there is no
@@ -3105,6 +3107,7 @@ class Pipeline:
         out = {"groups": 0, "later_claims": 0, "caught": 0, "leaked_claims": 0, "leaked_paid": 0.0,
                "unsupported_duplicate_denials": 0,
                "duplicate_denials_nothing_paid": 0, "nothing_paid_groups": 0, "nothing_paid_billed": 0.0, "nothing_paid_by_other_claim": {}}
+        by_proc: dict[str, list] = {}
         for rows in groups.values():
             rows.sort(key=lambda r: r["claim_id"])
             dup_denied = [r for r in rows if r["status"] == "denied" and r["denial_reason"] == "duplicate claim"]
@@ -3134,7 +3137,11 @@ class Pipeline:
                 elif float(r["paid_amount"] or 0) > 0:
                     out["leaked_claims"] += 1
                     out["leaked_paid"] += float(r["paid_amount"])
+                    by_proc.setdefault(r["procedure_code"], []).append(float(r["paid_amount"]))
         out["leaked_paid"] = round(out["leaked_paid"], 2)
+        out["leaked_by_procedure"] = sorted(
+            ({"procedure": code, "claims": len(paid), "paid": round(math.fsum(paid), 2)}
+             for code, paid in by_proc.items()), key=lambda p: (-p["paid"], p["procedure"]))
         out["nothing_paid_billed"] = round(out["nothing_paid_billed"], 2)
         return out
 
