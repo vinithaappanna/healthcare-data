@@ -560,7 +560,8 @@ def test_duplicate_leakage_original_catch_leak_and_unsupported(tmp_path):
                    "nothing_paid_groups": 1, "nothing_paid_billed": 100.0,
                    "nothing_paid_by_other_claim": {"no other claim": 1},
                    "leaked_by_procedure": [{"procedure": "99213", "claims": 1, "paid": 40.0}],
-                   "leaked_without_earlier_paid": {"claims": 0, "paid": 0}}
+                   "leaked_without_earlier_paid": {"claims": 0, "paid": 0},
+                   "leaked_by_billed_match": [{"match": "same billed and diagnosis", "claims": 1, "paid": 40.0}]}
     assert Pipeline(tmp_path / "e.csv").duplicate_leakage()["groups"] == 0
 
 

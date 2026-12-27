@@ -3089,23 +3089,39 @@ class Pipeline:
         return sorted(out, key=lambda g: (-g["duplicate_denied_billed"], g["member_id"], g["procedure_code"],
                                           g["service_date"]))
 
+    @staticmethod
+    def _billed_match(claim: dict, earlier: list[dict]) -> str:
+        if not earlier:
+            return ""
+        same = [e for e in earlier if round(float(e["billed_amount"] or 0), 2) == round(float(claim["billed_amount"] or 0), 2)]
+        if not same:
+            return "different billed"
+        if any(e.get("diagnosis_code") == claim.get("diagnosis_code") for e in same):
+            return "same billed and diagnosis"
+        return "same billed only"
+
     def duplicate_paid_queue(self) -> list[dict]:
         """One row per later claim that paid on a repeated member/procedure/date
         key: the claims counted as leaked_claims in duplicate_leakage, listed
         with the group's first claim (lowest claim_id) beside each.
         earlier_claim_paid says whether any lower claim_id on the key has a
         paid amount; when False this is the key's first payment here, not a
-        second one. Largest paid first. A list to check, not a confirmed overpayment."""
+        second one. billed_match compares the claim with the earlier paid claims:
+        "same billed and diagnosis", "same billed only", "different billed", or
+        "" when no earlier claim paid. A matching billed amount is a stronger
+        reason to look first, not proof. Largest paid first. A list to check, not a confirmed overpayment."""
         groups: dict[tuple, list[dict]] = {}
         for row in self.load_store().values():
             groups.setdefault((row["member_id"], row["procedure_code"], row["service_date"]), []).append(row)
         out = []
         for (member, procedure, date), rows in groups.items():
             first, *later = sorted(rows, key=lambda r: r["claim_id"])
-            earlier_paid = float(first["paid_amount"] or 0) > 0
+            earlier = [first] if float(first["paid_amount"] or 0) > 0 else []
             for r in later:
                 paid = float(r["paid_amount"] or 0)
-                had_earlier, earlier_paid = earlier_paid, earlier_paid or paid > 0
+                before = list(earlier)
+                if paid > 0:
+                    earlier.append(r)
                 if paid <= 0 or (r["status"] == "denied" and r["denial_reason"] == "duplicate claim"):
                     continue
                 out.append({"member_id": member, "procedure_code": procedure, "service_date": date,
@@ -3113,7 +3129,7 @@ class Pipeline:
                             "paid_amount": round(float(r["paid_amount"]), 2),
                             "first_claim_id": first["claim_id"], "first_status": first["status"],
                             "first_paid_amount": round(float(first["paid_amount"] or 0), 2),
-                            "earlier_claim_paid": had_earlier})
+                            "earlier_claim_paid": bool(before), "billed_match": self._billed_match(r, before)})
         return sorted(out, key=lambda c: (-c["paid_amount"], c["claim_id"]))
 
     def duplicate_leakage(self) -> dict:
@@ -3166,8 +3182,16 @@ class Pipeline:
                     out["leaked_paid"] += float(r["paid_amount"])
                     by_proc.setdefault(r["procedure_code"], []).append(float(r["paid_amount"]))
         out["leaked_paid"] = round(out["leaked_paid"], 2)
-        firsts = [c["paid_amount"] for c in self.duplicate_paid_queue() if not c["earlier_claim_paid"]]
+        queue = self.duplicate_paid_queue()
+        firsts = [c["paid_amount"] for c in queue if not c["earlier_claim_paid"]]
         out["leaked_without_earlier_paid"] = {"claims": len(firsts), "paid": round(math.fsum(firsts), 2)}
+        matches: dict[str, list] = {}
+        for c in queue:
+            if c["billed_match"]:
+                matches.setdefault(c["billed_match"], []).append(c["paid_amount"])
+        out["leaked_by_billed_match"] = [
+            {"match": label, "claims": len(matches[label]), "paid": round(math.fsum(matches[label]), 2)}
+            for label in ("same billed and diagnosis", "same billed only", "different billed") if label in matches]
         out["leaked_by_procedure"] = sorted(
             ({"procedure": code, "claims": len(paid), "paid": round(math.fsum(paid), 2)}
              for code, paid in by_proc.items()), key=lambda p: (-p["paid"], p["procedure"]))

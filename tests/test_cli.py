@@ -1396,3 +1396,25 @@ def test_duppaid_marks_whether_an_earlier_claim_on_the_key_paid(tmp_path, capsys
     rows = list(csv.DictReader(io.StringIO(capsys.readouterr().out)))
     assert [(r["claim_id"], r["paid_amount"], r["first_claim_id"]) for r in rows] == [
         ("CLM-A3", "70.00", "CLM-A1"), ("CLM-A2", "30.00", "CLM-A1")]
+
+
+def test_duppaid_billed_match_compares_with_earlier_paid_claims_only(tmp_path):
+    from healthdata import report
+
+    path = tmp_path / "bm.csv"
+    unpaid = dict(status="denied", paid_amount=0, allowed_amount=0, denial_reason="timely filing exceeded")
+    Pipeline(path).ingest([
+        make_valid("CLM-A1", member_id="M1", billed_amount=200, **unpaid),   # unpaid: never a comparison
+        make_valid("CLM-A2", member_id="M1", billed_amount=100),             # first payment
+        make_valid("CLM-A3", member_id="M1", billed_amount=200),             # matches only the unpaid claim
+        make_valid("CLM-A4", member_id="M1", billed_amount=100),             # matches A2
+        make_valid("CLM-A5", member_id="M1", billed_amount=200, diagnosis_code="E11.9"),  # matches A3 billed only
+    ])
+    got = {c["claim_id"]: c["billed_match"] for c in Pipeline(path).duplicate_paid_queue()}
+    assert got == {"CLM-A2": "", "CLM-A3": "different billed", "CLM-A4": "same billed and diagnosis",
+                   "CLM-A5": "same billed only"}
+    leak = Pipeline(path).duplicate_leakage()
+    assert [(m["match"], m["claims"]) for m in leak["leaked_by_billed_match"]] == [
+        ("same billed and diagnosis", 1), ("same billed only", 1), ("different billed", 1)]
+    md = report.render_markdown([], [], [], 5, dup_leakage=leak)
+    assert "| same billed only | 1 |" in md and "does not clear a claim" in md

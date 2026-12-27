@@ -353,6 +353,14 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                           sorted(d["nothing_paid_by_other_claim"].items(), key=lambda kv: (-kv[1], kv[0]))]
                 lines += ["", "An earlier denial for another reason may explain a repeat being marked duplicate. "
                           "These claims are not linked, and claim order here does not show which came first."]
+        if d.get("leaked_by_billed_match"):
+            lines += ["", "Which to look at first: later paid claims that follow an earlier paid claim, by whether the "
+                      "billed amount matches one of those earlier claims. A match is a stronger reason to check, not "
+                      "proof. A different amount does not clear a claim. The synthetic generator copies billed and "
+                      "diagnosis into its deliberate repeats, so this split is not a real-world duplicate rate.", "",
+                      "| Compared with earlier paid claims | Later paid claims | Paid to review |",
+                      "| --- | ---: | ---: |"]
+            lines += [f"| {m['match']} | {m['claims']} | ${m['paid']:,.0f} |" for m in d["leaked_by_billed_match"]]
         if d.get("leaked_by_procedure"):
             lines += ["", "Where the later paid dollars sit, by procedure. Later means a higher claim ID in the same "
                       "group. Paid is what to review, not a confirmed overpayment. Claim list: "

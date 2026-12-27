@@ -469,7 +469,7 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
         claims = pipe.duplicate_paid_queue()
         if args.csv:
             fields = ["member_id", "procedure_code", "service_date", "claim_id", "status", "paid_amount",
-                      "first_claim_id", "first_status", "first_paid_amount", "earlier_claim_paid"]
+                      "first_claim_id", "first_status", "first_paid_amount", "earlier_claim_paid", "billed_match"]
             writer = csv.writer(sys.stdout, lineterminator="\n")
             writer.writerow(fields)
             writer.writerows([f"{c[f]:.2f}" if f.endswith("paid_amount") else c[f] for f in fields] for c in claims)
@@ -479,7 +479,8 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
                           "note": "synthetic data; repeat services can be legitimate, so this is a list to check, not "
                                   "confirmed overpayments. First means lowest claim ID, not confirmed payment order. "
                                   "first_paid_amount repeats across rows of one group, so do not sum it. earlier_claim_paid "
-                                  "false means no lower claim ID on the key paid, so it is not a second payment here"}, indent=2))
+                                  "false means no lower claim ID on the key paid, so it is not a second payment here. billed_match compares with earlier paid claims on the key; "
+                                  "a match is a reason to look first, not proof"}, indent=2))
         return 0
     if args.cmd == "waterfall":
         print(json.dumps(pipe.dollar_waterfall(), indent=2))
