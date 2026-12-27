@@ -334,6 +334,12 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                   f"- Later claims denied as duplicate: {d['caught']}",
                   f"- Later claims still paid: {d['leaked_claims']} (${d['leaked_paid']:,.0f} to review)",
                   f"- Claims denied as duplicate with no matching original: {d['unsupported_duplicate_denials']}"]
+        none = d.get("leaked_without_earlier_paid")
+        if none and d["leaked_claims"]:
+            lines.append(f"- Of the later paid claims, {d['leaked_claims'] - none['claims']} "
+                         f"(${d['leaked_paid'] - none['paid']:,.0f}) follow an earlier paid claim in the group; "
+                         f"{none['claims']} (${none['paid']:,.0f}) have no earlier paid claim, so they are not a second "
+                         "payment in this store")
         if "duplicate_denials_nothing_paid" in d:
             lines += [f"- Duplicate denials where no claim on that member/procedure/date has any paid amount: "
                       f"{d['duplicate_denials_nothing_paid']} claims in {d['nothing_paid_groups']} groups "
@@ -349,7 +355,8 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                           "These claims are not linked, and claim order here does not show which came first."]
         if d.get("leaked_by_procedure"):
             lines += ["", "Where the later paid dollars sit, by procedure. Later means a higher claim ID in the same "
-                      "group. Paid is what to review, not a confirmed overpayment.", "",
+                      "group. Paid is what to review, not a confirmed overpayment. Claim list: "
+                      "`python scripts/query.py duppaid --csv`.", "",
                       "| Procedure | Later paid claims | Paid to review | Share of paid to review |",
                       "| --- | ---: | ---: | ---: |"]
             lines += [f"| {p['procedure']} | {p['claims']} | ${p['paid']:,.0f} | "

@@ -3089,6 +3089,33 @@ class Pipeline:
         return sorted(out, key=lambda g: (-g["duplicate_denied_billed"], g["member_id"], g["procedure_code"],
                                           g["service_date"]))
 
+    def duplicate_paid_queue(self) -> list[dict]:
+        """One row per later claim that paid on a repeated member/procedure/date
+        key: the claims counted as leaked_claims in duplicate_leakage, listed
+        with the group's first claim (lowest claim_id) beside each.
+        earlier_claim_paid says whether any lower claim_id on the key has a
+        paid amount; when False this is the key's first payment here, not a
+        second one. Largest paid first. A list to check, not a confirmed overpayment."""
+        groups: dict[tuple, list[dict]] = {}
+        for row in self.load_store().values():
+            groups.setdefault((row["member_id"], row["procedure_code"], row["service_date"]), []).append(row)
+        out = []
+        for (member, procedure, date), rows in groups.items():
+            first, *later = sorted(rows, key=lambda r: r["claim_id"])
+            earlier_paid = float(first["paid_amount"] or 0) > 0
+            for r in later:
+                paid = float(r["paid_amount"] or 0)
+                had_earlier, earlier_paid = earlier_paid, earlier_paid or paid > 0
+                if paid <= 0 or (r["status"] == "denied" and r["denial_reason"] == "duplicate claim"):
+                    continue
+                out.append({"member_id": member, "procedure_code": procedure, "service_date": date,
+                            "claim_id": r["claim_id"], "status": r["status"],
+                            "paid_amount": round(float(r["paid_amount"]), 2),
+                            "first_claim_id": first["claim_id"], "first_status": first["status"],
+                            "first_paid_amount": round(float(first["paid_amount"] or 0), 2),
+                            "earlier_claim_paid": had_earlier})
+        return sorted(out, key=lambda c: (-c["paid_amount"], c["claim_id"]))
+
     def duplicate_leakage(self) -> dict:
         """Payment-integrity view of same member/procedure/date groups. In each
         group the first claim by claim_id is treated as the original; later
@@ -3139,6 +3166,8 @@ class Pipeline:
                     out["leaked_paid"] += float(r["paid_amount"])
                     by_proc.setdefault(r["procedure_code"], []).append(float(r["paid_amount"]))
         out["leaked_paid"] = round(out["leaked_paid"], 2)
+        firsts = [c["paid_amount"] for c in self.duplicate_paid_queue() if not c["earlier_claim_paid"]]
+        out["leaked_without_earlier_paid"] = {"claims": len(firsts), "paid": round(math.fsum(firsts), 2)}
         out["leaked_by_procedure"] = sorted(
             ({"procedure": code, "claims": len(paid), "paid": round(math.fsum(paid), 2)}
              for code, paid in by_proc.items()), key=lambda p: (-p["paid"], p["procedure"]))

@@ -1368,3 +1368,31 @@ def test_stop_loss_drivers_splits_paid_by_procedure_for_members_above(tmp_path):
     md = report.render_markdown([], [], [], 4, stop_loss_drivers=out)
     assert "## What the dollars are for members above the attachment" in md and "| 27447 | $900 |" in md
     assert pipe.stop_loss_drivers(5000)["procedures"] == []
+
+
+def test_duppaid_marks_whether_an_earlier_claim_on_the_key_paid(tmp_path, capsys):
+    import csv
+    import io
+    path = tmp_path / "dp.csv"
+    denied = dict(status="denied", paid_amount=0, allowed_amount=0, denial_reason="timely filing exceeded")
+    Pipeline(path).ingest([
+        # first denied, second is the key's first payment, third pays again
+        make_valid("CLM-A1", member_id="M1", **denied),
+        make_valid("CLM-A2", member_id="M1", paid_amount=30),
+        make_valid("CLM-A3", member_id="M1", paid_amount=70),
+        # caught duplicate and a lone claim stay off the list
+        make_valid("CLM-B1", member_id="M2"),
+        make_valid("CLM-B2", member_id="M2", **{**denied, "denial_reason": "duplicate claim"}),
+        make_valid("CLM-C1", member_id="M3"),
+    ])
+    assert cli.main(["duppaid"], store=path) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert [(c["claim_id"], c["earlier_claim_paid"]) for c in out["claims"]] == [("CLM-A3", True), ("CLM-A2", False)]
+    assert out["paid_to_review"] == 100.0
+    leak = Pipeline(path).duplicate_leakage()
+    assert (leak["leaked_claims"], leak["leaked_paid"]) == (out["count"], out["paid_to_review"])
+    assert leak["leaked_without_earlier_paid"] == {"claims": 1, "paid": 30.0}
+    assert cli.main(["duppaid", "--csv"], store=path) == 0
+    rows = list(csv.DictReader(io.StringIO(capsys.readouterr().out)))
+    assert [(r["claim_id"], r["paid_amount"], r["first_claim_id"]) for r in rows] == [
+        ("CLM-A3", "70.00", "CLM-A1"), ("CLM-A2", "30.00", "CLM-A1")]

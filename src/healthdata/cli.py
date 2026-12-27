@@ -60,6 +60,7 @@
   python scripts/query.py zerodiscount  # non-denied claims with allowed = billed, and paid = allowed, overall and by plan
   python scripts/query.py gaps         # days with no claims between first and last service date
   python scripts/query.py dupqueue     # unpaid service keys with a duplicate-claim denial, claim IDs included (--csv for a spreadsheet)
+  python scripts/query.py duppaid      # later claims that paid on a repeated member/procedure/date, with the first claim (--csv)
   python scripts/query.py denials      # denial categories and denied dollars by plan
 
 Read-only. All data is synthetic.
@@ -151,6 +152,7 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     sub.add_parser("originrates").add_argument("--exact", action="store_true")
     sub.add_parser("roundcheck")
     sub.add_parser("dupqueue").add_argument("--csv", action="store_true")
+    sub.add_parser("duppaid").add_argument("--csv", action="store_true")
     for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "batchdrift", "trendtest", "originmix", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pairs", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps", "utilization", "dxbreadth", "memberspan", "codemix", "repeatvisits", "denialfollowup", "firstclaim", "zerodiscount", "roundamount", "memberconflicts", "billedquartile", "seqgaps", "dxletter", "costspread", "codeconc", "claimconc", "arrivals", "sameday", "ageintervals", "reasonage", "reasonproc", "costproc", "planintervals", "procintervals"):
         sub.add_parser(name)        # whole-store views: no key
     args = parser.parse_args(argv)
@@ -462,6 +464,22 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
                           "note": "synthetic data; no claim on these member/procedure/date keys has a paid amount. An original "
                                   "may sit outside this store and claims are not linked, so this is a list to check, not proof "
                                   "a denial was wrong. Billed is not an amount owed"}, indent=2))
+        return 0
+    if args.cmd == "duppaid":
+        claims = pipe.duplicate_paid_queue()
+        if args.csv:
+            fields = ["member_id", "procedure_code", "service_date", "claim_id", "status", "paid_amount",
+                      "first_claim_id", "first_status", "first_paid_amount", "earlier_claim_paid"]
+            writer = csv.writer(sys.stdout, lineterminator="\n")
+            writer.writerow(fields)
+            writer.writerows([f"{c[f]:.2f}" if f.endswith("paid_amount") else c[f] for f in fields] for c in claims)
+            return 0
+        print(json.dumps({"claims": claims, "count": len(claims),
+                          "paid_to_review": round(sum(c["paid_amount"] for c in claims), 2),
+                          "note": "synthetic data; repeat services can be legitimate, so this is a list to check, not "
+                                  "confirmed overpayments. First means lowest claim ID, not confirmed payment order. "
+                                  "first_paid_amount repeats across rows of one group, so do not sum it. earlier_claim_paid "
+                                  "false means no lower claim ID on the key paid, so it is not a second payment here"}, indent=2))
         return 0
     if args.cmd == "waterfall":
         print(json.dumps(pipe.dollar_waterfall(), indent=2))
