@@ -483,7 +483,7 @@ def test_reconcile_passes_on_clean_store_and_catches_dropped_rows(tmp_path):
     pipe = Pipeline(tmp_path / "r.csv")
     pipe.ingest(ClaimGenerator(seed=33).claims(250))
     out = pipe.reconcile()
-    assert len(out) == 45 and all(r["ok"] for r in out)
+    assert len(out) == 47 and all(r["ok"] for r in out)
     # a blank plan_type silently drops the row from the plan views: reconcile must say so
     store = pipe.load_store()
     victim = next(iter(store.values()))
@@ -2077,8 +2077,28 @@ def test_reconcile_flags_a_stop_loss_view_that_drops_members(tmp_path, monkeypat
     pipe.ingest([make_valid(f"CLM-{i}", member_id=f"M{i}", service_date=day) for i, day in
                  enumerate(["2026-09-01", "2026-10-01", "2026-12-01"])])
     rows = {r["check"]: r for r in pipe.reconcile() if r["check"].startswith("stop-loss")}
-    assert len(rows) == 14 and all(r["ok"] for r in rows.values())
+    assert len(rows) == 16 and all(r["ok"] for r in rows.values())
     real = pipe.stop_loss_by_plan
     monkeypatch.setattr(pipe, "stop_loss_by_plan", lambda a: {**real(a), "plans": []})
     bad = [r["check"] for r in pipe.reconcile() if not r["ok"]]
     assert bad == ["stop-loss $25,000: plan split members", "stop-loss $50,000: plan split members"]
+
+
+def test_stop_loss_duplicate_exposure_removes_only_repeats_of_a_paid_claim(tmp_path, monkeypatch):
+    from healthdata import report
+
+    def row(cid, member, paid, proc="27447", day="2026-12-01", status="paid", reason=""):
+        return {"claim_id": cid, "member_id": member, "procedure_code": proc, "service_date": day,
+                "paid_amount": paid, "billed_amount": "1", "diagnosis_code": "I10", "status": status,
+                "denial_reason": reason}
+    rows = [row("A1", "M1", "20000"), row("A2", "M1", "20000"),                       # above only with the repeat
+            row("B1", "M2", "30000"), row("B2", "M2", "5000"),                         # above either way
+            row("C1", "M3", "0", status="denied", reason="timely filing exceeded"),
+            row("C2", "M3", "26000")]                                                  # first payment is kept
+    pipe = Pipeline(tmp_path / "d.csv")
+    monkeypatch.setattr(pipe, "load_store", lambda: {r["claim_id"]: r for r in rows})
+    out = pipe.stop_loss_duplicate_exposure(25000.0)
+    assert (out["above"], out["above_without"], out["paid_above"], out["paid_above_without"]) == (3, 2, 26000.0, 6000.0)
+    assert out["members"] == [{"member_id": "M1", "paid": 40000.0, "paid_without": 20000.0}]
+    md = report.render_markdown([], [], [], 6, stop_loss_duplicates=[out])
+    assert "| $25,000 | 3 | 2 | $26,000 | $6,000 |" in md and "only with those claims: M1." in md

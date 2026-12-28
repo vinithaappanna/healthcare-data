@@ -68,6 +68,7 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                     stop_loss_crossers: list[dict] | None = None,
                     stop_loss_plans: list[dict] | None = None,
                     stop_loss_lookbacks: list[dict] | None = None,
+                    stop_loss_duplicates: list[dict] | None = None,
                     gates: list[tuple[str, int]] | None = None,
                     denial_procs: list[dict] | None = None,
                     discounts: list[dict] | None = None,
@@ -565,6 +566,23 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
         for v in lookbacks:
             lines += [f"| ${v['attachment']:,.0f} | {g['at_cutoff']} | {g['members']} | {g['above_by_latest']} | "
                       f"{'n/a' if g['share'] is None else format(g['share'], '.1%')} |" for g in v["groups"]]
+    what_ifs = [v for v in (stop_loss_duplicates or []) if v["year"]]
+    if what_ifs:
+        lines += ["", "## Stop-loss what-if: later paid repeats", "",
+                  f"Service year {what_ifs[0]['year']}, with and without later paid claims that follow an earlier paid "
+                  "claim on the same member, procedure and service date. Check these before counting the dollars toward "
+                  "an attachment. Repeat services can be legitimate, so the second column is not a corrected figure. "
+                  "Synthetic data; illustrative attachments.", "",
+                  "| Attachment | Members above | Above without repeats | Paid above | Paid above without repeats |",
+                  "| --- | ---: | ---: | ---: | ---: |"]
+        lines += [f"| ${v['attachment']:,.0f} | {v['above']} | {v['above_without']} | ${v['paid_above']:,.0f} | "
+                  f"${v['paid_above_without']:,.0f} |" for v in what_ifs]
+        for v in what_ifs:
+            if v["members"]:
+                ids = ", ".join(m["member_id"] for m in v["members"][:10])
+                more = len(v["members"]) - 10
+                lines += ["", f"Above ${v['attachment']:,.0f} only with those claims: {ids}"
+                          + (f" and {more} more" if more > 0 else "") + "."]
     crossers = [c for c in (stop_loss_crossers or []) if c["batch"]]
     if crossers:
         lines += ["", "## New above an attachment with the latest batch", "",

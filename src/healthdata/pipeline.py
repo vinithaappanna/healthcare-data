@@ -374,6 +374,7 @@ class Pipeline:
                 (f"{label}: plan split above", sum(p["above"] for p in plans), above),
                 (f"{label}: plan split $ above", round(math.fsum(p["paid_above"] for p in plans), 2),
                  round(math.fsum(t - a for t in totals if t > a), 2)),
+                (f"{label}: duplicate what-if above", self.stop_loss_duplicate_exposure(a)["above"], above),
                 (f"{label}: procedure breakdown above", self.stop_loss_drivers(a)["members_above"], above),
             ]
             groups = self.stop_loss_lookback(a)["groups"]
@@ -1877,6 +1878,47 @@ class Pipeline:
         groups = [{"at_cutoff": name, "members": n, "above_by_latest": k, "share": k / n if n else None}
                   for name, (n, k) in counts.items()]
         return {**empty, "cutoff": cutoff.isoformat(), "latest": latest.isoformat(), "groups": groups}
+
+    def stop_loss_duplicate_exposure(self, attachment: float = 50000.0) -> dict:
+        """How much of the stop-loss picture rests on claims still to be checked
+        as duplicates: the latest service year with and without later paid
+        claims that follow an earlier paid claim on the same member, procedure
+        and service date (from duplicate_paid_queue). Repeat services can be
+        legitimate, so this is a what-if for review order, not a correction.
+        Illustrative, synthetic data."""
+        if not math.isfinite(attachment) or attachment <= 0:
+            raise ValueError("attachment must be a finite positive number")
+        dated = []
+        for row in self.load_store().values():
+            try:
+                dated.append((parse_service_date(row["service_date"]), row))
+            except ValueError:
+                continue
+        out = {"attachment": attachment, "year": None, "above": 0, "paid_above": 0.0, "above_without": 0,
+               "paid_above_without": 0.0, "members": []}
+        if not dated:
+            return out
+        year = max(d for d, _ in dated).year
+        flagged = {c["claim_id"] for c in self.duplicate_paid_queue() if c["earlier_claim_paid"]}
+        paid: dict[str, list] = {}
+        for day, row in dated:
+            if day.year == year:
+                cell = paid.setdefault(row["member_id"], [[], []])
+                cell[row["claim_id"] in flagged].append(float(row["paid_amount"] or 0))
+        for member, (kept, repeats) in paid.items():
+            without = round(math.fsum(kept), 2)
+            total = round(math.fsum(kept + repeats), 2)
+            if total > attachment:
+                out["above"] += 1
+                out["paid_above"] += total - attachment
+                if without > attachment:
+                    out["above_without"] += 1
+                    out["paid_above_without"] += without - attachment
+                else:
+                    out["members"].append({"member_id": member, "paid": total, "paid_without": without})
+        out["members"].sort(key=lambda m: (-m["paid"], m["member_id"]))
+        return {**out, "year": year, "paid_above": round(out["paid_above"], 2),
+                "paid_above_without": round(out["paid_above_without"], 2)}
 
     def stop_loss_watch(self, attachment: float = 50000.0, watch_share: float = 0.5) -> dict:
         """Members whose paid dollars in the latest stored service year are at
