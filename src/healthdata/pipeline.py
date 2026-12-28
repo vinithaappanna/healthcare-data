@@ -1793,6 +1793,52 @@ class Pipeline:
                           "paid_above": round(math.fsum(above), 2)})
         return {"attachment": attachment, "year": year, "plans": plans}
 
+    def stop_loss_lookback(self, attachment: float = 50000.0, watch_share: float = 0.5) -> dict:
+        """Split members of the latest stored service year by where their paid
+        dollars stood at a cutoff service date (the last day of the month two
+        before the latest one), then count who is above `attachment` by the
+        latest date. Members first seen after the cutoff are in "no claim yet".
+        This looks back by service date, not by what had been received at the
+        time, so it is not a measured forecast. Illustrative, synthetic data."""
+        if not math.isfinite(attachment) or attachment <= 0:
+            raise ValueError("attachment must be a finite positive number")
+        if not math.isfinite(watch_share) or not 0 < watch_share <= 1:
+            raise ValueError("watch share must be above 0 and at most 1")
+        dated = []
+        for row in self.load_store().values():
+            try:
+                dated.append((parse_service_date(row["service_date"]), row))
+            except ValueError:
+                continue
+        empty = {"attachment": attachment, "watch_share": watch_share, "cutoff": None, "latest": None, "groups": []}
+        if not dated:
+            return empty
+        latest = max(d for d, _ in dated)
+        if latest.month < 3:
+            return empty
+        cutoff = dt.date(latest.year, latest.month - 1, 1) - dt.timedelta(days=1)
+        before, total = {}, {}
+        for day, row in dated:
+            if day.year != latest.year:
+                continue
+            paid = float(row["paid_amount"] or 0)
+            total.setdefault(row["member_id"], []).append(paid)
+            if day <= cutoff:
+                before.setdefault(row["member_id"], []).append(paid)
+        counts = {name: [0, 0] for name in ("above", "approaching", "below", "no claim yet")}
+        for member, paid in total.items():
+            if member not in before:
+                name = "no claim yet"
+            else:
+                then = round(math.fsum(before[member]), 2)
+                name = ("above" if then > attachment else
+                        "approaching" if then >= round(attachment * watch_share, 2) else "below")
+            counts[name][0] += 1
+            counts[name][1] += round(math.fsum(paid), 2) > attachment
+        groups = [{"at_cutoff": name, "members": n, "above_by_latest": k, "share": k / n if n else None}
+                  for name, (n, k) in counts.items()]
+        return {**empty, "cutoff": cutoff.isoformat(), "latest": latest.isoformat(), "groups": groups}
+
     def stop_loss_watch(self, attachment: float = 50000.0, watch_share: float = 0.5) -> dict:
         """Members whose paid dollars in the latest stored service year are at
         least `watch_share` of an attachment point: the ones already above it and

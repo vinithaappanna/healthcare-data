@@ -170,6 +170,7 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
                                paid_bridge=pipe.paid_change_bridge(),
                                stop_loss_watches=[pipe.stop_loss_watch(a) for a in (25000.0, 50000.0)],
                                stop_loss_plans=[pipe.stop_loss_by_plan(a) for a in (25000.0, 50000.0)],
+                               stop_loss_lookbacks=[pipe.stop_loss_lookback(a) for a in (25000.0, 50000.0)],
                                stop_loss_crossers=[pipe.stop_loss_new_crossers(a) for a in (25000.0, 50000.0)],
                                discounts=pipe.procedure_discounts(),
                                diagnoses=pipe.diagnosis_summary(),

@@ -2047,3 +2047,26 @@ def test_stop_loss_by_plan_uses_latest_year_and_keeps_unpaid_members(tmp_path, m
     assert abs(ppo["low"] - 0.0615) < 0.001 and abs(ppo["high"] - 0.7923) < 0.001   # Wilson interval for 1 of 3
     md = report.render_markdown([], [], [], 6, stop_loss_plans=[out])
     assert "| $25,000 | PPO | 3 | 1 | 33.3% (6.1% to 79.2%) | $2,000 |" in md and "not a rate per enrolled member" in md
+
+
+def test_stop_loss_lookback_groups_members_by_position_at_the_cutoff(tmp_path, monkeypatch):
+    from healthdata import report
+
+    def row(cid, member, paid, day):
+        return {"claim_id": cid, "member_id": member, "service_date": day, "paid_amount": paid}
+    rows = [row("C1", "above", "30000", "2026-10-31"),
+            row("C2", "crossed", "15000", "2026-09-01"), row("C3", "crossed", "11000", "2026-11-01"),
+            row("C4", "stayed", "20000", "2026-10-01"),
+            row("C5", "low", "100", "2026-10-01"), row("C6", "low", "200", "2026-12-20"),
+            row("C7", "late", "40000", "2026-11-15"),
+            row("C8", "old", "90000", "2025-10-01")]                      # other service year
+    pipe = Pipeline(tmp_path / "l.csv")
+    monkeypatch.setattr(pipe, "load_store", lambda: {r["claim_id"]: r for r in rows})
+    out = pipe.stop_loss_lookback(25000.0)
+    assert (out["cutoff"], out["latest"]) == ("2026-10-31", "2026-12-20")
+    assert [(g["at_cutoff"], g["members"], g["above_by_latest"]) for g in out["groups"]] == [
+        ("above", 1, 1), ("approaching", 2, 1), ("below", 1, 0), ("no claim yet", 1, 1)]
+    md = report.render_markdown([], [], [], 8, stop_loss_lookbacks=[out])
+    assert "| $25,000 | approaching | 2 | 1 | 50.0% |" in md and "not a forecast" in md
+    rows[:] = [row("C1", "m", "1", "2026-02-01")]                       # too early in the year for a cutoff
+    assert pipe.stop_loss_lookback(25000.0)["groups"] == []

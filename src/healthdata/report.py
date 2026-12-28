@@ -67,6 +67,7 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                     stop_loss_drivers: dict | None = None,
                     stop_loss_crossers: list[dict] | None = None,
                     stop_loss_plans: list[dict] | None = None,
+                    stop_loss_lookbacks: list[dict] | None = None,
                     gates: list[tuple[str, int]] | None = None,
                     denial_procs: list[dict] | None = None,
                     discounts: list[dict] | None = None,
@@ -550,6 +551,20 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
         for v in plan_views:
             lines += [f"| ${v['attachment']:,.0f} | {r['plan']} | {r['members']} | {r['above']} | {r['share']:.1%} "
                       f"({r['low']:.1%} to {r['high']:.1%}) | ${r['paid_above']:,.0f} |" for r in v["plans"]]
+    lookbacks = [v for v in (stop_loss_lookbacks or []) if v["cutoff"]]
+    if lookbacks:
+        first = lookbacks[0]
+        lines += ["", "## Who ended up above the attachment", "",
+                  f"Members grouped by paid dollars for service through {first['cutoff']}, then checked for service "
+                  f"through {first['latest']}. Approaching means at least {first['watch_share']:.0%} of the attachment "
+                  "but not above it. This looks back by service date: claims for early dates were also added later, so "
+                  "it is not what a watch list would have shown then, and the shares are not a forecast. Synthetic "
+                  "data.", "",
+                  "| Attachment | Position at cutoff | Members | Above by latest date | Share |",
+                  "| --- | --- | ---: | ---: | ---: |"]
+        for v in lookbacks:
+            lines += [f"| ${v['attachment']:,.0f} | {g['at_cutoff']} | {g['members']} | {g['above_by_latest']} | "
+                      f"{'n/a' if g['share'] is None else format(g['share'], '.1%')} |" for g in v["groups"]]
     crossers = [c for c in (stop_loss_crossers or []) if c["batch"]]
     if crossers:
         lines += ["", "## New above an attachment with the latest batch", "",
