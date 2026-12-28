@@ -166,6 +166,7 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
                                concentration=pipe.paid_concentration(),
                                stop_loss_years=pipe.stop_loss_by_service_year(),
                                oop_screen=pipe.out_of_pocket_screen(),
+                               oop_shift=pipe.out_of_pocket_stop_loss_shift(),
                                reason_shift=pipe.denial_reason_shift(),
                                stop_loss_drivers=pipe.stop_loss_drivers(),
                                paid_bridge=pipe.paid_change_bridge(),

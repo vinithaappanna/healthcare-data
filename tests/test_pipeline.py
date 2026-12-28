@@ -2130,3 +2130,21 @@ def test_out_of_pocket_screen_sums_cost_share_per_member_year_and_skips_denials(
     assert this_year["layers"] == [{"limit": 3000.0, "members_above": 1, "cost_share_above": 0.10}]  # exactly 3000 is not above
     with pytest.raises(ValueError):
         pipe.out_of_pocket_screen((0,))
+
+
+def test_out_of_pocket_stop_loss_shift_adds_cost_share_above_limit_to_paid(tmp_path):
+    base = ClaimGenerator(1).claim(dt.date(2026, 5, 1))
+
+    def row(cid, member, day, allowed, paid):
+        return {**base, "claim_id": cid, "member_id": member, "service_date": day, "billed_amount": 90000.0,
+                "allowed_amount": allowed, "paid_amount": paid, "status": "paid", "denial_reason": ""}
+
+    pipe = Pipeline(tmp_path / "claims.csv")
+    pipe.ingest([row("A1", "M1", "2026-05-01", 30000.0, 24000.0),     # share 6000: 3000 over the limit
+                 row("A2", "M2", "2026-05-01", 33000.0, 26000.0),     # already above; share 7000
+                 row("A3", "M3", "2025-05-01", 80000.0, 60000.0)])    # earlier year, ignored
+    out = pipe.out_of_pocket_stop_loss_shift((3000.0,), (25000.0,))
+    assert out == {"year": 2026, "rows": [{"limit": 3000.0, "attachment": 25000.0, "members_before": 1,
+                                           "members_after": 2, "excess_before": 1000.0, "excess_after": 7000.0}]}
+    with pytest.raises(ValueError):
+        pipe.out_of_pocket_stop_loss_shift((3000.0,), ())

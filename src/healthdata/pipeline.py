@@ -986,6 +986,42 @@ class Pipeline:
                         "largest_member_cost_share": max(members.values()) / 100, "layers": layers})
         return {"years": out, "claims_without_usable_date": undated}
 
+    def out_of_pocket_stop_loss_shift(self, limits: tuple[float, ...] = (3000.0, 6000.0, 9000.0),
+                                      attachments: tuple[float, ...] = (25000.0, 50000.0)) -> dict:
+        """What-if for the latest stored service year: if the plan had absorbed
+        each member's cost share above a hypothetical out-of-pocket limit, that
+        amount would add to the member's paid dollars. Shows how many members
+        are above each stop-loss attachment, and the dollars above it, before
+        and after. Real stop-loss contracts define which dollars count; this
+        assumes all of them do. Synthetic data, not plan or contract terms."""
+        if not limits or not attachments or not all(math.isfinite(x) and x > 0 for x in (*limits, *attachments)):
+            raise ValueError("limits and attachments must be finite positive numbers")
+        members: dict[tuple[int, str], list[int]] = {}
+        for row in self.load_store().values():
+            try:
+                year = parse_service_date(row["service_date"]).year
+            except ValueError:
+                continue
+            cell = members.setdefault((year, row["member_id"]), [0, 0])    # paid cents, cost share cents
+            paid = round(float(row["paid_amount"] or 0) * 100)
+            cell[0] += paid
+            if row["status"] != "denied":
+                cell[1] += round(float(row["allowed_amount"] or 0) * 100) - paid
+        if not members:
+            return {"year": None, "rows": []}
+        year = max(y for y, _m in members)
+        cells = [c for (y, _m), c in members.items() if y == year]
+        rows = []
+        for limit in sorted(limits):
+            for attachment in sorted(attachments):
+                a, cap = round(attachment * 100), round(limit * 100)
+                before = [p - a for p, _s in cells if p > a]
+                after = [p + max(s - cap, 0) - a for p, s in cells if p + max(s - cap, 0) > a]
+                rows.append({"limit": limit, "attachment": attachment, "members_before": len(before),
+                             "members_after": len(after), "excess_before": sum(before) / 100,
+                             "excess_after": sum(after) / 100})
+        return {"year": year, "rows": rows}
+
     def plan_denial_intervals(self, z: float = 1.96) -> list[dict]:
         """Denial rate per plan with a Wilson score interval (95% by default),
         so small plans are not over-read. Plans are 'distinguishable' from the

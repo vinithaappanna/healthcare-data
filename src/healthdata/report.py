@@ -99,7 +99,8 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                     snapshot_date: dt.date | None = None,
                     latest_service_date: dt.date | None = None,
                     denial_followup: dict | None = None,
-                    oop_screen: dict | None = None) -> str:
+                    oop_screen: dict | None = None,
+                    oop_shift: dict | None = None) -> str:
     generated_at = generated_at or dt.datetime.now(dt.timezone.utc)
     total_paid = sum(m["paid"] for m in monthly)
     total_billed = sum(m["billed"] for m in monthly)
@@ -555,6 +556,16 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                              f"${layer['cost_share_above']:,.0f} | ${y['largest_member_cost_share']:,.0f} |")
         if oop_screen["claims_without_usable_date"]:
             lines += ["", f"{oop_screen['claims_without_usable_date']} non-denied claims without a usable service date are left out."]
+    if oop_shift and oop_shift["rows"]:
+        lines += ["", "## Out-of-pocket limit and stop-loss together", "",
+                  f"Service year {oop_shift['year']}. What if the plan had absorbed cost share above a hypothetical "
+                  "out-of-pocket limit? That amount is added to each member's paid dollars, then compared with the "
+                  "stop-loss attachments. It assumes every such dollar counts toward the attachment, which a real "
+                  "contract may not. Synthetic data; not plan or contract terms.", "",
+                  "| Limit | Attachment | Members above: as paid | Members above: with limit | Dollars above: as paid | "
+                  "Dollars above: with limit |", "| ---: | ---: | ---: | ---: | ---: | ---: |"]
+        lines += [f"| ${r['limit']:,.0f} | ${r['attachment']:,.0f} | {r['members_before']} | {r['members_after']} | "
+                  f"${r['excess_before']:,.0f} | ${r['excess_after']:,.0f} |" for r in oop_shift["rows"]]
     plan_views = [v for v in (stop_loss_plans or []) if v["plans"]]
     if plan_views:
         lines += ["", "## Members above an attachment by plan", "",

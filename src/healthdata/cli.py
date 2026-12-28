@@ -18,6 +18,7 @@
   python scripts/query.py waterfall    # billed -> allowed -> paid dollar waterfall
   python scripts/query.py stopwatch [--attachment 50000] [--share 0.5] [--csv]   # members above or approaching an attachment in the latest service year
   python scripts/query.py oopscreen    # member cost share per service year against hypothetical out-of-pocket limits
+  python scripts/query.py oopshift     # stop-loss counts if the plan absorbed cost share above an out-of-pocket limit (synthetic what-if)
   python scripts/query.py stoploss [--attachment 10000]   # illustrative excess-of-loss view
   python scripts/query.py appealscenario [--rates 0.05,0.1] [--exclude REASON]   # hypothetical review-queue sizing
   python scripts/query.py profile      # column profile: blanks, distinct values, numeric range
@@ -154,7 +155,7 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     sub.add_parser("roundcheck")
     sub.add_parser("dupqueue").add_argument("--csv", action="store_true")
     sub.add_parser("duppaid").add_argument("--csv", action="store_true")
-    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "batchdrift", "trendtest", "originmix", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pairs", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps", "utilization", "dxbreadth", "memberspan", "codemix", "repeatvisits", "denialfollowup", "firstclaim", "zerodiscount", "roundamount", "memberconflicts", "billedquartile", "seqgaps", "dxletter", "costspread", "codeconc", "claimconc", "arrivals", "sameday", "ageintervals", "reasonage", "reasonproc", "costproc", "planintervals", "procintervals", "oopscreen"):
+    for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "batchdrift", "trendtest", "originmix", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pairs", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps", "utilization", "dxbreadth", "memberspan", "codemix", "repeatvisits", "denialfollowup", "firstclaim", "zerodiscount", "roundamount", "memberconflicts", "billedquartile", "seqgaps", "dxletter", "costspread", "codeconc", "claimconc", "arrivals", "sameday", "ageintervals", "reasonage", "reasonproc", "costproc", "planintervals", "procintervals", "oopscreen", "oopshift"):
         sub.add_parser(name)        # whole-store views: no key
     args = parser.parse_args(argv)
     pipe = Pipeline(store or Path(__file__).resolve().parents[2] / "data" / "claims.csv")
@@ -399,6 +400,10 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     if args.cmd == "oopscreen":
         print(json.dumps({**pipe.out_of_pocket_screen(), "note": "synthetic data: member cost share per service year against "
                           "hypothetical limits; not plan terms, and no limit is applied by the generator"}, indent=2))
+        return 0
+    if args.cmd == "oopshift":
+        print(json.dumps({**pipe.out_of_pocket_stop_loss_shift(), "note": "synthetic what-if: cost share above a "
+                          "hypothetical limit added to paid before the attachment; not plan or contract terms"}, indent=2))
         return 0
     if args.cmd == "stoploss":
         try:
