@@ -483,7 +483,7 @@ def test_reconcile_passes_on_clean_store_and_catches_dropped_rows(tmp_path):
     pipe = Pipeline(tmp_path / "r.csv")
     pipe.ingest(ClaimGenerator(seed=33).claims(250))
     out = pipe.reconcile()
-    assert len(out) == 31 and all(r["ok"] for r in out)
+    assert len(out) == 45 and all(r["ok"] for r in out)
     # a blank plan_type silently drops the row from the plan views: reconcile must say so
     store = pipe.load_store()
     victim = next(iter(store.values()))
@@ -2070,3 +2070,15 @@ def test_stop_loss_lookback_groups_members_by_position_at_the_cutoff(tmp_path, m
     assert "| $25,000 | approaching | 2 | 1 | 50.0% |" in md and "not a forecast" in md
     rows[:] = [row("C1", "m", "1", "2026-02-01")]                       # too early in the year for a cutoff
     assert pipe.stop_loss_lookback(25000.0)["groups"] == []
+
+
+def test_reconcile_flags_a_stop_loss_view_that_drops_members(tmp_path, monkeypatch):
+    pipe = Pipeline(tmp_path / "r.csv")
+    pipe.ingest([make_valid(f"CLM-{i}", member_id=f"M{i}", service_date=day) for i, day in
+                 enumerate(["2026-09-01", "2026-10-01", "2026-12-01"])])
+    rows = {r["check"]: r for r in pipe.reconcile() if r["check"].startswith("stop-loss")}
+    assert len(rows) == 14 and all(r["ok"] for r in rows.values())
+    real = pipe.stop_loss_by_plan
+    monkeypatch.setattr(pipe, "stop_loss_by_plan", lambda a: {**real(a), "plans": []})
+    bad = [r["check"] for r in pipe.reconcile() if not r["ok"]]
+    assert bad == ["stop-loss $25,000: plan split members", "stop-loss $50,000: plan split members"]

@@ -344,6 +344,44 @@ class Pipeline:
         return dict(sorted(Counter(r.get("data_origin") or "generated"
                                    for r in self.load_store().values()).items()))
 
+    def _stop_loss_checks(self, store: dict) -> list[tuple]:
+        """The stop-loss views against one rollup of the raw store: members above
+        each attachment in the latest service year, as counted by the watch
+        list, the plan split, the lookback and the procedure breakdown, plus
+        members with a claim and dollars above the attachment."""
+        dated = []
+        for row in store.values():
+            try:
+                dated.append((parse_service_date(row["service_date"]).year, row))
+            except ValueError:
+                continue
+        if not dated:
+            return []
+        year = max(y for y, _ in dated)
+        paid: dict[str, list] = {}
+        for y, row in dated:
+            if y == year:
+                paid.setdefault(row["member_id"], []).append(float(row["paid_amount"] or 0))
+        totals = [round(math.fsum(v), 2) for v in paid.values()]
+        checks = []
+        for a in (25000.0, 50000.0):
+            label = f"stop-loss ${a:,.0f}"
+            above = sum(t > a for t in totals)
+            plans = self.stop_loss_by_plan(a)["plans"]
+            checks += [
+                (f"{label}: watch list above", self.stop_loss_watch(a)["above"], above),
+                (f"{label}: plan split members", sum(p["members"] for p in plans), len(totals)),
+                (f"{label}: plan split above", sum(p["above"] for p in plans), above),
+                (f"{label}: plan split $ above", round(math.fsum(p["paid_above"] for p in plans), 2),
+                 round(math.fsum(t - a for t in totals if t > a), 2)),
+                (f"{label}: procedure breakdown above", self.stop_loss_drivers(a)["members_above"], above),
+            ]
+            groups = self.stop_loss_lookback(a)["groups"]
+            if groups:          # no cutoff early in a year
+                checks += [(f"{label}: lookback members", sum(g["members"] for g in groups), len(totals)),
+                           (f"{label}: lookback above by latest", sum(g["above_by_latest"] for g in groups), above)]
+        return checks
+
     def reconcile(self) -> list[dict]:
         """Cross-check that each aggregate view accounts for the whole store:
         claim counts (monthly, plan mix, plan performance, age bands, per-member
@@ -432,6 +470,7 @@ class Pipeline:
                        sum(r["status"] == "denied" and r["denial_reason"] == "duplicate claim"
                            and (r["member_id"], r["procedure_code"], r["service_date"]) not in paid_keys
                            for r in store.values())))
+        checks += self._stop_loss_checks(store)
         out = []
         for name, a, b, *tol in checks:
             out.append({"check": name, "view": a, "store": b, "ok": abs(a - b) <= (tol[0] if tol else 0.001)})
