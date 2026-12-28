@@ -952,6 +952,40 @@ class Pipeline:
         return {"attachment": attachment, "year": watch["year"], "members_above": len(above),
                 "paid_above_group": round(total_top, 2), "procedures": procedures}
 
+    def out_of_pocket_screen(self, limits: tuple[float, ...] = (3000.0, 6000.0, 9000.0)) -> dict:
+        """Member cost share (allowed minus paid on non-denied claims) added up
+        per member and service calendar year, compared with hypothetical annual
+        out-of-pocket limits. Shows how many members would reach each limit and
+        the cost share above it, which a plan with that limit would have had to
+        absorb. The generator applies no benefit design, deductible or limit, so
+        members above a limit are not adjudication errors. Denied claims are
+        left out (the store does not say who owes them), as are rows without a
+        usable service date. Years sorted ascending. Synthetic data."""
+        if not limits or not all(math.isfinite(x) and x > 0 for x in limits):
+            raise ValueError("limits must be finite positive numbers")
+        years: dict[int, dict[str, int]] = {}
+        undated = 0
+        for row in self.load_store().values():
+            if row["status"] == "denied":
+                continue
+            try:
+                year = parse_service_date(row["service_date"]).year
+            except ValueError:
+                undated += 1
+                continue
+            share = round(float(row["allowed_amount"] or 0) * 100) - round(float(row["paid_amount"] or 0) * 100)
+            members = years.setdefault(year, {})
+            members[row["member_id"]] = members.get(row["member_id"], 0) + share
+        out = []
+        for year, members in sorted(years.items()):
+            layers = []
+            for limit in sorted(limits):
+                over = [c - round(limit * 100) for c in members.values() if c > round(limit * 100)]
+                layers.append({"limit": limit, "members_above": len(over), "cost_share_above": sum(over) / 100})
+            out.append({"year": year, "members": len(members), "cost_share": sum(members.values()) / 100,
+                        "largest_member_cost_share": max(members.values()) / 100, "layers": layers})
+        return {"years": out, "claims_without_usable_date": undated}
+
     def plan_denial_intervals(self, z: float = 1.96) -> list[dict]:
         """Denial rate per plan with a Wilson score interval (95% by default),
         so small plans are not over-read. Plans are 'distinguishable' from the

@@ -98,7 +98,8 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                     dx_overall_rate: float | None = None,
                     snapshot_date: dt.date | None = None,
                     latest_service_date: dt.date | None = None,
-                    denial_followup: dict | None = None) -> str:
+                    denial_followup: dict | None = None,
+                    oop_screen: dict | None = None) -> str:
     generated_at = generated_at or dt.datetime.now(dt.timezone.utc)
     total_paid = sum(m["paid"] for m in monthly)
     total_billed = sum(m["billed"] for m in monthly)
@@ -540,6 +541,20 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
         for w in stop_loss_watches:
             if w["year"]:
                 lines.append(f"| ${w['attachment']:,.0f} | {w['above']} | {w['approaching']} |")
+    if oop_screen and oop_screen["years"]:
+        lines += ["", "## Out-of-pocket limit screen", "",
+                  "Each member's cost share (allowed minus paid on non-denied claims) added up within a service year and "
+                  "compared with hypothetical annual limits. The synthetic generator applies no deductible or limit, so a "
+                  "member above one is not an adjudication error. Denied claims are left out. A year may be only partly "
+                  "covered. Not plan terms. Command: `python scripts/query.py oopscreen`.", "",
+                  "| Service year | Members | Limit | Members above | Cost share above limit | Largest member cost share |",
+                  "| --- | ---: | ---: | ---: | ---: | ---: |"]
+        for y in oop_screen["years"]:
+            for layer in y["layers"]:
+                lines.append(f"| {y['year']} | {y['members']} | ${layer['limit']:,.0f} | {layer['members_above']} | "
+                             f"${layer['cost_share_above']:,.0f} | ${y['largest_member_cost_share']:,.0f} |")
+        if oop_screen["claims_without_usable_date"]:
+            lines += ["", f"{oop_screen['claims_without_usable_date']} non-denied claims without a usable service date are left out."]
     plan_views = [v for v in (stop_loss_plans or []) if v["plans"]]
     if plan_views:
         lines += ["", "## Members above an attachment by plan", "",

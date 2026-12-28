@@ -1,4 +1,8 @@
 """Pipeline: validation, idempotent ingest, and mart math."""
+import datetime as dt
+
+import pytest
+
 from healthdata.claims import ClaimGenerator
 from healthdata.pipeline import Pipeline, validate
 
@@ -2102,3 +2106,27 @@ def test_stop_loss_duplicate_exposure_removes_only_repeats_of_a_paid_claim(tmp_p
     assert out["members"] == [{"member_id": "M1", "paid": 40000.0, "paid_without": 20000.0}]
     md = report.render_markdown([], [], [], 6, stop_loss_duplicates=[out])
     assert "| $25,000 | 3 | 2 | $26,000 | $6,000 |" in md and "only with those claims: M1." in md
+
+
+def test_out_of_pocket_screen_sums_cost_share_per_member_year_and_skips_denials(tmp_path):
+    from healthdata.claims import ClaimGenerator
+    from healthdata.pipeline import Pipeline
+
+    base = ClaimGenerator(1).claim(dt.date(2026, 5, 1))
+
+    def row(cid, member, day, allowed, paid, status="paid"):
+        return {**base, "claim_id": cid, "member_id": member, "service_date": day, "billed_amount": 9000.0,
+                "allowed_amount": allowed, "paid_amount": paid, "status": status,
+                "denial_reason": "timely filing exceeded" if status == "denied" else ""}
+
+    pipe = Pipeline(tmp_path / "claims.csv")
+    pipe.ingest([row("A1", "M1", "2026-05-01", 4000.10, 2000.05), row("A2", "M1", "2026-06-01", 3000.0, 1999.95, "adjusted"),
+                 row("A3", "M1", "2026-06-02", 5000.0, 0.0, "denied"), row("A4", "M2", "2026-06-02", 4000.0, 1000.0),
+                 row("A5", "M1", "2025-12-31", 100.0, 90.0)])
+    out = pipe.out_of_pocket_screen((3000.0,))
+    assert [y["year"] for y in out["years"]] == [2025, 2026]
+    this_year = out["years"][1]
+    assert (this_year["members"], this_year["cost_share"], this_year["largest_member_cost_share"]) == (2, 6000.10, 3000.10)
+    assert this_year["layers"] == [{"limit": 3000.0, "members_above": 1, "cost_share_above": 0.10}]  # exactly 3000 is not above
+    with pytest.raises(ValueError):
+        pipe.out_of_pocket_screen((0,))
