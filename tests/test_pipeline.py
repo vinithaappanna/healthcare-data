@@ -2165,3 +2165,20 @@ def test_reconcile_flags_an_out_of_pocket_view_that_is_off(tmp_path, monkeypatch
     monkeypatch.setattr(pipe, "out_of_pocket_screen", drop_oldest_year)
     bad = [r["check"] for r in pipe.reconcile() if not r["ok"]]
     assert bad == ["out-of-pocket 2025: members", "out-of-pocket 2025: cost share $"]
+
+
+def test_member_cost_shares_match_the_out_of_pocket_screen_and_chart_writes(tmp_path):
+    from healthdata import report
+
+    pipe = Pipeline(tmp_path / "c.csv")
+    assert pipe.member_cost_shares() == {"year": None, "latest_service_date": None, "shares": []}
+    assert not report.plot_cost_share_distribution(pipe.member_cost_shares(), tmp_path / "none.png")
+    pipe.ingest(ClaimGenerator(seed=33).claims(400, service_date=dt.date(2026, 12, 1), spread_days=90))
+    data = pipe.member_cost_shares()
+    (year,) = pipe.out_of_pocket_screen()["years"]
+    assert (data["year"], len(data["shares"])) == (year["year"], year["members"])
+    for layer in year["layers"]:
+        assert sum(s > layer["limit"] for s in data["shares"]) == layer["members_above"]
+    assert max(data["shares"]) == year["largest_member_cost_share"]
+    assert report.plot_cost_share_distribution(data, tmp_path / "share.png")
+    assert (tmp_path / "share.png").stat().st_size > 1000

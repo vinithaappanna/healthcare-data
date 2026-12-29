@@ -995,6 +995,31 @@ class Pipeline:
         return {"attachment": attachment, "year": watch["year"], "members_above": len(above),
                 "paid_above_group": round(total_top, 2), "procedures": procedures}
 
+    def member_cost_shares(self) -> dict:
+        """Each member's cost share (allowed minus paid on non-denied claims) in
+        the latest service year that has any, on the same basis as the
+        out-of-pocket screen. Returns {"year": None, ...} when there is none.
+        Synthetic data."""
+        years: dict[int, dict[str, int]] = {}
+        latest: dict[int, dt.date] = {}
+        for row in self.load_store().values():
+            if row["status"] == "denied":
+                continue
+            try:
+                day = parse_service_date(row["service_date"])
+            except ValueError:
+                continue
+            members = years.setdefault(day.year, {})
+            members[row["member_id"]] = (members.get(row["member_id"], 0)
+                                         + round(float(row["allowed_amount"] or 0) * 100)
+                                         - round(float(row["paid_amount"] or 0) * 100))
+            latest[day.year] = max(latest.get(day.year, day), day)
+        if not years:
+            return {"year": None, "latest_service_date": None, "shares": []}
+        year = max(years)
+        return {"year": year, "latest_service_date": latest[year].isoformat(),
+                "shares": sorted(c / 100 for c in years[year].values())}
+
     def out_of_pocket_screen(self, limits: tuple[float, ...] = (3000.0, 6000.0, 9000.0)) -> dict:
         """Member cost share (allowed minus paid on non-denied claims) added up
         per member and service calendar year, compared with hypothetical annual

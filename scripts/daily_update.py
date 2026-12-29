@@ -219,6 +219,8 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
     if report.plot_member_paid_distribution(pipe.stop_loss_watch(50000.0, 1e-7),
                                             REPORTS / "member_paid_distribution.png"):
         print("wrote member paid chart")
+    if report.plot_cost_share_distribution(pipe.member_cost_shares(), REPORTS / "cost_share_distribution.png"):
+        print("wrote cost share chart")
     if report.plot_paid_concentration(pipe.paid_curve(), REPORTS / "paid_concentration.png"):
         print("wrote concentration chart")
     if report.plot_plan_denial_rates(pipe.plan_performance(), REPORTS / "plan_denial_rates.png"):

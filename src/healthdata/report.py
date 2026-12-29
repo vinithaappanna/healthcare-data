@@ -543,7 +543,7 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
             if w["year"]:
                 lines.append(f"| ${w['attachment']:,.0f} | {w['above']} | {w['approaching']} |")
     if oop_screen and oop_screen["years"]:
-        lines += ["", "## Out-of-pocket limit screen", "",
+        lines += ["", "## Out-of-pocket limit screen", "", "![Cost share per member with limit lines](cost_share_distribution.png)", "",
                   "Each member's cost share (allowed minus paid on non-denied claims) added up within a service year and "
                   "compared with hypothetical annual limits. The synthetic generator applies no deductible or limit, so a "
                   "member above one is not an adjudication error. Denied claims are left out. A year may be only partly "
@@ -1007,6 +1007,36 @@ def plot_member_paid_distribution(watch: dict, out_path, lines: tuple[float, ...
     ax.set_ylabel("Members")
     ax.set_title(f"Paid per member, {watch['year']} through {watch['latest_service_date']} (synthetic)\n"
                  f"{len(paid):,} members with paid dollars; members with none (not shown): {zero:,}", fontsize=11)
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=120)
+    plt.close(fig)
+    return True
+
+
+def plot_cost_share_distribution(data: dict, out_path, limits: tuple[float, ...] = (3000.0, 6000.0, 9000.0),
+                                 bin_width: float = 500.0) -> bool:
+    """Histogram of cost share per member in the latest service year, with a
+    line at each hypothetical out-of-pocket limit and the number of members
+    above it. `data` comes from Pipeline.member_cost_shares. The count axis is
+    logarithmic so the small tail stays visible. Synthetic data."""
+    shares = data["shares"]
+    if not shares or not data["year"]:
+        return False
+    top = (int(max(max(shares), *limits) // bin_width) + 1) * bin_width
+    edges = [i * bin_width for i in range(int(top // bin_width) + 1)]
+    fig, ax = plt.subplots(figsize=(9, 4.4))
+    ax.hist(shares, bins=edges, color="#1971c2", edgecolor="white")
+    ax.set_yscale("log")
+    for x, color, style in zip(limits, ("#e8590c", "#9c36b5", "#2b8a3e") * len(limits),
+                               ("--", "-.", ":") * len(limits)):
+        above = sum(v > x for v in shares)
+        ax.axvline(x, color=color, linestyle=style, label=f"${x:,.0f} limit: {above} members above")
+    ax.legend(loc="upper right", fontsize=9)
+    ax.xaxis.set_major_formatter(lambda v, _pos: f"${v / 1000:,.0f}K")
+    ax.set_xlabel(f"Cost share per member in service year {data['year']} (bins of ${bin_width:,.0f})")
+    ax.set_ylabel("Members (log scale)")
+    ax.set_title(f"Cost share per member, {data['year']} through {data['latest_service_date']} (synthetic)\n"
+                 "No limit is applied by the generator; the lines are hypothetical", fontsize=11)
     fig.tight_layout()
     fig.savefig(out_path, dpi=120)
     plt.close(fig)
