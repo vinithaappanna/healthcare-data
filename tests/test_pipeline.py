@@ -485,9 +485,9 @@ def test_per_member_section_renders():
 def test_reconcile_passes_on_clean_store_and_catches_dropped_rows(tmp_path):
     from healthdata.claims import ClaimGenerator
     pipe = Pipeline(tmp_path / "r.csv")
-    pipe.ingest(ClaimGenerator(seed=33).claims(250))
+    pipe.ingest(ClaimGenerator(seed=33).claims(250, service_date=dt.date(2026, 12, 1), spread_days=90))   # fixed: check count follows the years stored
     out = pipe.reconcile()
-    assert len(out) == 78 and all(r["ok"] for r in out)
+    assert len(out) == 76 and all(r["ok"] for r in out)
     # a blank plan_type silently drops the row from the plan views: reconcile must say so
     store = pipe.load_store()
     victim = next(iter(store.values()))
