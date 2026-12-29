@@ -2200,3 +2200,27 @@ def test_out_of_pocket_by_plan_splits_the_same_members_as_the_screen(tmp_path):
     assert "### Members above the limit by plan" in md and "not benefit effects" in md
     with pytest.raises(ValueError):
         pipe.out_of_pocket_by_plan(0)
+
+
+def test_out_of_pocket_crossing_months_counts_each_member_once_in_service_order(tmp_path):
+    base = ClaimGenerator(1).claim(dt.date(2026, 5, 1))
+
+    def row(cid, member, day, share, status="paid"):
+        return {**base, "claim_id": cid, "member_id": member, "service_date": day, "billed_amount": 9000.0,
+                "allowed_amount": share + 100.0, "paid_amount": 100.0 if status == "paid" else 0.0, "status": status,
+                "denial_reason": "" if status == "paid" else "timely filing exceeded"}
+
+    pipe = Pipeline(tmp_path / "c.csv")
+    assert pipe.out_of_pocket_crossing_months()["months"] == []
+    pipe.ingest([row("A3", "M1", "2026-09-01", 500.0), row("A1", "M1", "2026-03-01", 600.0),
+                 row("A2", "M1", "2026-06-01", 500.0), row("B1", "M2", "2026-06-02", 1000.0),   # exactly at: not above
+                 row("B2", "M2", "2026-07-01", 4000.0, "denied"), row("C1", "M3", "2025-06-01", 5000.0)])
+    out = pipe.out_of_pocket_crossing_months(1000.0)
+    assert out["year"] == 2026 and out["months"] == [
+        {"month": "2026-03", "newly_above": 0, "above_by_month_end": 0},
+        {"month": "2026-06", "newly_above": 1, "above_by_month_end": 1},
+        {"month": "2026-09", "newly_above": 0, "above_by_month_end": 1}]
+    (year,) = [y for y in pipe.out_of_pocket_screen((1000.0,))["years"] if y["year"] == 2026]
+    assert year["layers"][0]["members_above"] == out["months"][-1]["above_by_month_end"]
+    with pytest.raises(ValueError):
+        pipe.out_of_pocket_crossing_months(float("nan"))

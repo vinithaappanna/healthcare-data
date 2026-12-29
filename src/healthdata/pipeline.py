@@ -1061,6 +1061,46 @@ class Pipeline:
                           "low": max(0.0, centre - half), "high": min(1.0, centre + half)})
         return {"limit": limit, "year": year, "plans": plans}
 
+    def out_of_pocket_crossing_months(self, limit: float = 6000.0) -> dict:
+        """When members of the latest service year first went above a
+        hypothetical `limit`, adding cost share in service-date order (claim id
+        breaks ties). Returns members newly above per service month and the
+        running total, which ends at the out-of-pocket screen's count. Order is
+        by service date, not by when claims arrived, and months before the
+        daily batches are sparse backfill, so early months are not comparable
+        with later ones. The latest month may be partial. Synthetic data."""
+        if not math.isfinite(limit) or limit <= 0:
+            raise ValueError("limit must be a finite positive number")
+        dated = []
+        for row in self.load_store().values():
+            if row["status"] == "denied":
+                continue
+            try:
+                dated.append((parse_service_date(row["service_date"]), row))
+            except ValueError:
+                continue
+        if not dated:
+            return {"limit": limit, "year": None, "latest_service_date": None, "months": []}
+        latest = max(d for d, _ in dated)
+        running: dict[str, int] = {}
+        crossed: set[str] = set()
+        months: dict[str, int] = {}
+        for day, row in sorted(dated, key=lambda x: (x[0], x[1]["claim_id"])):
+            if day.year != latest.year:
+                continue
+            months.setdefault(f"{day:%Y-%m}", 0)
+            member = row["member_id"]
+            running[member] = (running.get(member, 0) + round(float(row["allowed_amount"] or 0) * 100)
+                               - round(float(row["paid_amount"] or 0) * 100))
+            if running[member] > round(limit * 100) and member not in crossed:
+                crossed.add(member)
+                months[f"{day:%Y-%m}"] += 1
+        total, rows = 0, []
+        for month, new in sorted(months.items()):
+            total += new
+            rows.append({"month": month, "newly_above": new, "above_by_month_end": total})
+        return {"limit": limit, "year": latest.year, "latest_service_date": latest.isoformat(), "months": rows}
+
     def out_of_pocket_screen(self, limits: tuple[float, ...] = (3000.0, 6000.0, 9000.0)) -> dict:
         """Member cost share (allowed minus paid on non-denied claims) added up
         per member and service calendar year, compared with hypothetical annual

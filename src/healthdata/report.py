@@ -101,7 +101,8 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                     denial_followup: dict | None = None,
                     oop_screen: dict | None = None,
                     oop_shift: dict | None = None,
-                    oop_plans: dict | None = None) -> str:
+                    oop_plans: dict | None = None,
+                    oop_months: dict | None = None) -> str:
     generated_at = generated_at or dt.datetime.now(dt.timezone.utc)
     total_paid = sum(m["paid"] for m in monthly)
     total_billed = sum(m["billed"] for m in monthly)
@@ -566,6 +567,13 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                   "| --- | ---: | ---: | ---: |"]
         lines += [f"| {r['plan']} | {r['members']} | {r['above']} | {r['share']:.1%} ({r['low']:.1%} to {r['high']:.1%}) |"
                   for r in oop_plans["plans"]]
+    if oop_months and oop_months["months"]:
+        lines += ["", "### When members went above the limit", "",
+                  f"Service year {oop_months['year']}, hypothetical ${oop_months['limit']:,.0f} limit, cost share added "
+                  f"in service-date order through {oop_months['latest_service_date']}. Early months are sparse backfill "
+                  "and the latest month may be partial, so the monthly counts are not a seasonal pattern or a forecast.",
+                  "", "| Service month | Newly above | Above by month end |", "| --- | ---: | ---: |"]
+        lines += [f"| {r['month']} | {r['newly_above']} | {r['above_by_month_end']} |" for r in oop_months["months"]]
     if oop_shift and oop_shift["rows"]:
         lines += ["", "## Out-of-pocket limit and stop-loss together", "",
                   f"Service year {oop_shift['year']}. What if the plan had absorbed cost share above a hypothetical "

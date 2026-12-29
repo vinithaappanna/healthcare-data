@@ -20,6 +20,7 @@
   python scripts/query.py oopscreen [--limits 3000,6000,9000]   # member cost share per service year against hypothetical out-of-pocket limits
   python scripts/query.py oopshift [--limits ...] [--attachments 25000,50000]   # stop-loss counts if the plan absorbed cost share above an out-of-pocket limit (synthetic what-if)
   python scripts/query.py oopplans [--limit 6000]   # members above a hypothetical out-of-pocket limit by plan type (synthetic)
+  python scripts/query.py oopmonths [--limit 6000]   # members newly above a hypothetical out-of-pocket limit per service month (synthetic)
   python scripts/query.py stoploss [--attachment 10000]   # illustrative excess-of-loss view
   python scripts/query.py appealscenario [--rates 0.05,0.1] [--exclude REASON]   # hypothetical review-queue sizing
   python scripts/query.py profile      # column profile: blanks, distinct values, numeric range
@@ -158,6 +159,7 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     sub.add_parser("duppaid").add_argument("--csv", action="store_true")
     op = sub.add_parser("oopscreen"); op.add_argument("--limits", default="3000,6000,9000")
     os_ = sub.add_parser("oopshift"); os_.add_argument("--limits", default="3000,6000,9000"); os_.add_argument("--attachments", default="25000,50000")
+    sub.add_parser("oopmonths").add_argument("--limit", type=float, default=6000.0)
     sub.add_parser("oopplans").add_argument("--limit", type=float, default=6000.0)
     for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "batchdrift", "trendtest", "originmix", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pairs", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps", "utilization", "dxbreadth", "memberspan", "codemix", "repeatvisits", "denialfollowup", "firstclaim", "zerodiscount", "roundamount", "memberconflicts", "billedquartile", "seqgaps", "dxletter", "costspread", "codeconc", "claimconc", "arrivals", "sameday", "ageintervals", "reasonage", "reasonproc", "costproc", "planintervals", "procintervals"):
         sub.add_parser(name)        # whole-store views: no key
@@ -401,7 +403,7 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
         print(json.dumps({**out, "note": "synthetic members; paid dollars in the latest stored service year only; "
                           "illustrative parameters, not contract terms, and no prediction of who will cross"}, indent=2))
         return 0
-    if args.cmd in ("oopscreen", "oopshift", "oopplans"):
+    if args.cmd in ("oopscreen", "oopshift", "oopplans", "oopmonths"):
         def amounts(text):
             return tuple(float(x) for x in text.split(","))
         try:
@@ -413,6 +415,10 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
                 out = pipe.out_of_pocket_stop_loss_shift(amounts(args.limits), amounts(args.attachments))
                 note = ("synthetic what-if: cost share above a hypothetical limit added to paid before the attachment; "
                         "not plan or contract terms")
+            elif args.cmd == "oopmonths":
+                out = pipe.out_of_pocket_crossing_months(args.limit)
+                note = ("synthetic data in service-date order: early months are sparse backfill and the latest month "
+                        "may be partial, so this is not a seasonal pattern or a forecast")
             else:
                 out = pipe.out_of_pocket_by_plan(args.limit)
                 note = "synthetic data with no plan design: differences between plan types are not benefit effects"
