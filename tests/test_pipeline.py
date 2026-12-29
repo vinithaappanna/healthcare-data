@@ -487,7 +487,7 @@ def test_reconcile_passes_on_clean_store_and_catches_dropped_rows(tmp_path):
     pipe = Pipeline(tmp_path / "r.csv")
     pipe.ingest(ClaimGenerator(seed=33).claims(250))
     out = pipe.reconcile()
-    assert len(out) == 47 and all(r["ok"] for r in out)
+    assert len(out) == 78 and all(r["ok"] for r in out)
     # a blank plan_type silently drops the row from the plan views: reconcile must say so
     store = pipe.load_store()
     victim = next(iter(store.values()))
@@ -2148,3 +2148,20 @@ def test_out_of_pocket_stop_loss_shift_adds_cost_share_above_limit_to_paid(tmp_p
                                            "members_after": 2, "excess_before": 1000.0, "excess_after": 7000.0}]}
     with pytest.raises(ValueError):
         pipe.out_of_pocket_stop_loss_shift((3000.0,), ())
+
+
+def test_reconcile_flags_an_out_of_pocket_view_that_is_off(tmp_path, monkeypatch):
+    pipe = Pipeline(tmp_path / "r.csv")
+    pipe.ingest([make_valid(f"CLM-{i}", member_id=f"M{i}", service_date=day) for i, day in
+                 enumerate(["2025-09-01", "2026-10-01", "2026-12-01"])])
+    rows = [r for r in pipe.reconcile() if r["check"].startswith("out-of-pocket")]
+    assert rows and all(r["ok"] for r in rows)
+    real = pipe.out_of_pocket_screen
+
+    def drop_oldest_year():
+        out = real()
+        return {**out, "years": out["years"][1:]}
+
+    monkeypatch.setattr(pipe, "out_of_pocket_screen", drop_oldest_year)
+    bad = [r["check"] for r in pipe.reconcile() if not r["ok"]]
+    assert bad == ["out-of-pocket 2025: members", "out-of-pocket 2025: cost share $"]

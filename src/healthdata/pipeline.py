@@ -344,6 +344,47 @@ class Pipeline:
         return dict(sorted(Counter(r.get("data_origin") or "generated"
                                    for r in self.load_store().values()).items()))
 
+    def _out_of_pocket_checks(self, store: dict) -> list[tuple]:
+        """The out-of-pocket screen and its stop-loss what-if against a separate
+        Decimal rollup of the raw store: cost share and members above each limit
+        per service year, then for the latest year members and dollars above
+        each attachment as paid and with cost share above the limit added."""
+        rollup: dict[int, dict[str, list[Decimal]]] = {}
+        for row in store.values():
+            try:
+                year = parse_service_date(row["service_date"]).year
+            except ValueError:
+                continue
+            cell = rollup.setdefault(year, {}).setdefault(row["member_id"], [Decimal(0), Decimal(0), Decimal(0)])
+            paid = Decimal(str(row["paid_amount"] or 0))
+            cell[0] += paid
+            if row["status"] != "denied":
+                cell[1] += Decimal(str(row["allowed_amount"] or 0)) - paid
+                cell[2] += 1                                  # non-denied claims
+        if not rollup:
+            return []
+        checks = []
+        screen = {y["year"]: y for y in self.out_of_pocket_screen()["years"]}
+        for year, members in sorted(rollup.items()):
+            shares = [c[1] for c in members.values() if c[2]]
+            view = screen.get(year, {})
+            checks.append((f"out-of-pocket {year}: members", view.get("members", 0), len(shares)))
+            checks.append((f"out-of-pocket {year}: cost share $", view.get("cost_share", 0.0),
+                           float(sum(shares, Decimal(0)))))
+            for layer in view.get("layers", []):
+                checks.append((f"out-of-pocket {year}: above ${layer['limit']:,.0f}", layer["members_above"],
+                               sum(s > Decimal(str(layer["limit"])) for s in shares)))
+        latest = list(rollup[max(rollup)].values())
+        for r in self.out_of_pocket_stop_loss_shift()["rows"]:
+            limit, a = Decimal(str(r["limit"])), Decimal(str(r["attachment"]))
+            for when, totals in (("before", [c[0] for c in latest]),
+                                 ("after", [c[0] + max(c[1] - limit, Decimal(0)) for c in latest])):
+                label = f"out-of-pocket ${r['limit']:,.0f} / ${r['attachment']:,.0f} {when}"
+                checks.append((f"{label}: members above", r[f"members_{when}"], sum(t > a for t in totals)))
+                checks.append((f"{label}: $ above", r[f"excess_{when}"],
+                               float(sum((t - a for t in totals if t > a), Decimal(0)))))
+        return checks
+
     def _stop_loss_checks(self, store: dict) -> list[tuple]:
         """The stop-loss views against one rollup of the raw store: members above
         each attachment in the latest service year, as counted by the watch
@@ -388,7 +429,8 @@ class Pipeline:
         claim counts (monthly, plan mix, plan performance, age bands, per-member
         plans), billed/allowed/paid dollars in the monthly view, paid dollars
         in the age-band and dollar waterfall views, status counts and paid dollars, and denial counts
-        against the raw store, including the denial follow-up denominators.
+        against the raw store, including the denial follow-up denominators, the
+        stop-loss views and the out-of-pocket screen and what-if.
         Returns one row per check with the two compared values and ok.
         Money compares to the cent. Views that drop rows silently (a blank
         plan, an unknown month) show up here as a mismatch."""
@@ -472,6 +514,7 @@ class Pipeline:
                            and (r["member_id"], r["procedure_code"], r["service_date"]) not in paid_keys
                            for r in store.values())))
         checks += self._stop_loss_checks(store)
+        checks += self._out_of_pocket_checks(store)
         out = []
         for name, a, b, *tol in checks:
             out.append({"check": name, "view": a, "store": b, "ok": abs(a - b) <= (tol[0] if tol else 0.001)})
