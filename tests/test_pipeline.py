@@ -2182,3 +2182,21 @@ def test_member_cost_shares_match_the_out_of_pocket_screen_and_chart_writes(tmp_
     assert max(data["shares"]) == year["largest_member_cost_share"]
     assert report.plot_cost_share_distribution(data, tmp_path / "share.png")
     assert (tmp_path / "share.png").stat().st_size > 1000
+
+
+def test_out_of_pocket_by_plan_splits_the_same_members_as_the_screen(tmp_path):
+    from healthdata import report
+
+    pipe = Pipeline(tmp_path / "c.csv")
+    assert pipe.out_of_pocket_by_plan() == {"limit": 6000.0, "year": None, "plans": []}
+    pipe.ingest(ClaimGenerator(seed=33).claims(600, service_date=dt.date(2026, 12, 1), spread_days=90))
+    out = pipe.out_of_pocket_by_plan(3000.0)
+    (year,) = pipe.out_of_pocket_screen((3000.0,))["years"]
+    assert out["year"] == year["year"]
+    assert sum(p["members"] for p in out["plans"]) == year["members"]
+    assert sum(p["above"] for p in out["plans"]) == year["layers"][0]["members_above"] > 0
+    assert all(p["low"] <= p["share"] <= p["high"] for p in out["plans"])
+    md = report.render_markdown([], [], [], 600, oop_plans=out)
+    assert "### Members above the limit by plan" in md and "not benefit effects" in md
+    with pytest.raises(ValueError):
+        pipe.out_of_pocket_by_plan(0)

@@ -1020,6 +1020,47 @@ class Pipeline:
         return {"year": year, "latest_service_date": latest[year].isoformat(),
                 "shares": sorted(c / 100 for c in years[year].values())}
 
+    def out_of_pocket_by_plan(self, limit: float = 6000.0, z: float = 1.96) -> dict:
+        """Per plan type, in the latest service year with a non-denied claim:
+        members with one, members whose cost share is above a hypothetical
+        `limit`, and that share with a 95% Wilson interval. Same members and
+        cost share as the out-of-pocket screen; a member is filed under the plan
+        on their latest non-denied claim. No enrollment data, and the generator
+        applies no plan design, so this is not a comparison of benefit plans.
+        Synthetic data."""
+        if not math.isfinite(limit) or limit <= 0:
+            raise ValueError("limit must be a finite positive number")
+        dated = []
+        for row in self.load_store().values():
+            if row["status"] == "denied":
+                continue
+            try:
+                dated.append((parse_service_date(row["service_date"]), row))
+            except ValueError:
+                continue
+        if not dated:
+            return {"limit": limit, "year": None, "plans": []}
+        year = max(d for d, _ in dated).year
+        members: dict[str, list] = {}
+        for day, row in sorted(dated, key=lambda x: (x[0], x[1]["claim_id"])):
+            if day.year == year:
+                m = members.setdefault(row["member_id"], [row["plan_type"], 0])
+                m[0] = row["plan_type"]
+                m[1] += round(float(row["allowed_amount"] or 0) * 100) - round(float(row["paid_amount"] or 0) * 100)
+        by_plan: dict[str, list[int]] = {}
+        for plan, cents in members.values():
+            by_plan.setdefault(plan, []).append(cents)
+        plans = []
+        for plan, shares in sorted(by_plan.items()):
+            n = len(shares)
+            above = sum(c > round(limit * 100) for c in shares)
+            p = above / n
+            centre = (p + z * z / (2 * n)) / (1 + z * z / n)
+            half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / (1 + z * z / n)
+            plans.append({"plan": plan, "members": n, "above": above, "share": p,
+                          "low": max(0.0, centre - half), "high": min(1.0, centre + half)})
+        return {"limit": limit, "year": year, "plans": plans}
+
     def out_of_pocket_screen(self, limits: tuple[float, ...] = (3000.0, 6000.0, 9000.0)) -> dict:
         """Member cost share (allowed minus paid on non-denied claims) added up
         per member and service calendar year, compared with hypothetical annual

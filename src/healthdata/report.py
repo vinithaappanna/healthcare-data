@@ -100,7 +100,8 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                     latest_service_date: dt.date | None = None,
                     denial_followup: dict | None = None,
                     oop_screen: dict | None = None,
-                    oop_shift: dict | None = None) -> str:
+                    oop_shift: dict | None = None,
+                    oop_plans: dict | None = None) -> str:
     generated_at = generated_at or dt.datetime.now(dt.timezone.utc)
     total_paid = sum(m["paid"] for m in monthly)
     total_billed = sum(m["billed"] for m in monthly)
@@ -556,6 +557,15 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                              f"${layer['cost_share_above']:,.0f} | ${y['largest_member_cost_share']:,.0f} |")
         if oop_screen["claims_without_usable_date"]:
             lines += ["", f"{oop_screen['claims_without_usable_date']} non-denied claims without a usable service date are left out."]
+    if oop_plans and oop_plans["plans"]:
+        lines += ["", "### Members above the limit by plan", "",
+                  f"Service year {oop_plans['year']}, hypothetical ${oop_plans['limit']:,.0f} limit, with a 95% interval. "
+                  "The generator applies no plan design, so differences between plan types here are not benefit "
+                  "effects, and overlapping intervals are weak evidence of any difference. No enrollment data.", "",
+                  "| Plan | Members with a non-denied claim | Above limit | Share above (95% interval) |",
+                  "| --- | ---: | ---: | ---: |"]
+        lines += [f"| {r['plan']} | {r['members']} | {r['above']} | {r['share']:.1%} ({r['low']:.1%} to {r['high']:.1%}) |"
+                  for r in oop_plans["plans"]]
     if oop_shift and oop_shift["rows"]:
         lines += ["", "## Out-of-pocket limit and stop-loss together", "",
                   f"Service year {oop_shift['year']}. What if the plan had absorbed cost share above a hypothetical "
