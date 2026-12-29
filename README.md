@@ -64,8 +64,9 @@ python scripts/query.py costproc        # network discount, member cost share an
 python scripts/query.py planintervals   # denial rate per plan with a 95% Wilson interval and a flag vs the overall rate
 python scripts/query.py memberconc       # share of paid dollars held by the top 10% of members, plus Gini
 python scripts/query.py stopwatch [--attachment 50000] [--share 0.5] [--csv]   # synthetic members above or approaching an attachment point in the latest service year (illustrative, not contract terms)
-python scripts/query.py oopscreen    # member cost share per service year against hypothetical out-of-pocket limits (synthetic; the generator applies no limit, not plan terms)
-python scripts/query.py oopshift     # stop-loss counts if the plan absorbed cost share above an out-of-pocket limit (synthetic what-if)
+python scripts/query.py oopscreen [--limits 3000,6000,9000]   # member cost share per service year against hypothetical out-of-pocket limits (synthetic; the generator applies no limit, not plan terms)
+python scripts/query.py oopshift [--limits ...] [--attachments 25000,50000]   # stop-loss counts if the plan absorbed cost share above an out-of-pocket limit (synthetic what-if)
+python scripts/query.py oopplans [--limit 6000]   # members above a hypothetical out-of-pocket limit by plan type (synthetic; no plan design applied)
 python scripts/query.py stoploss [--attachment 10000]   # illustrative excess-of-loss view: paid dollars above a per-member attachment point (synthetic, not annual, not a quote); also split by service year, which the daily report shows at three attachment points
 python scripts/query.py appealscenario [--rates 0.05,0.1] [--exclude "Duplicate claim"]   # hypothetical review-queue sizing: billed dollars touched at assumed overturn rates (not a prediction)
 python scripts/query.py weekday          # denial rate by service weekday (synthetic, no weekday effect modeled)

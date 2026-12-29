@@ -1418,3 +1418,19 @@ def test_duppaid_billed_match_compares_with_earlier_paid_claims_only(tmp_path):
         ("same billed and diagnosis", 1), ("same billed only", 1), ("different billed", 1)]
     md = report.render_markdown([], [], [], 5, dup_leakage=leak)
     assert "| same billed only | 1 |" in md and "does not clear a claim" in md
+
+
+def test_out_of_pocket_commands_take_custom_amounts_and_reject_bad_ones(tmp_path, capsys):
+    path = store(tmp_path)
+    assert cli.main(["oopscreen", "--limits", "10,20000"], store=path) == 0
+    layers = json.loads(capsys.readouterr().out)["years"][0]["layers"]
+    assert [x["limit"] for x in layers] == [10.0, 20000.0] and layers[0]["members_above"] >= 1
+    assert cli.main(["oopshift", "--limits", "10", "--attachments", "50"], store=path) == 0
+    (row,) = json.loads(capsys.readouterr().out)["rows"]
+    assert (row["limit"], row["attachment"]) == (10.0, 50.0)
+    assert cli.main(["oopplans", "--limit", "10"], store=path) == 0
+    assert json.loads(capsys.readouterr().out)["limit"] == 10.0
+    for bad in (["oopscreen", "--limits", "0"], ["oopscreen", "--limits", "abc"], ["oopshift", "--attachments", "nan"],
+                ["oopplans", "--limit=-5"]):
+        assert cli.main(bad, store=path) == 2
+        assert "error" in json.loads(capsys.readouterr().out)
