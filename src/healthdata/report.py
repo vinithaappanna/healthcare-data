@@ -830,7 +830,8 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
     if age_bands:
         lines += ["", "## Cost by age band", "", "![Average paid by age band](age_band_costs.png)"]
     if dated:
-        lines += ["", "![Monthly billed vs paid](monthly_financials.png)"]
+        lines += ["", "![Monthly billed vs paid](monthly_financials.png)",
+                  "", "![Denial rate by service month](monthly_denial_rate.png)"]
     lines += [
         "",
         "![Denial reasons](denial_reasons.png)",
@@ -883,6 +884,52 @@ def plot_monthly_financials(monthly: list[dict], out_path, *, snapshot_date: dt.
     ax.yaxis.set_major_formatter(FuncFormatter(lambda value, _pos: f"${value / scale:g}{suffix}" if value else "$0"))
     ax.set_ylabel("USD")
     ax.legend()
+    fig.autofmt_xdate()
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=120)
+    plt.close(fig)
+    return True
+
+
+def plot_monthly_denial_rate(monthly: list[dict], out_path, *, snapshot_date: dt.date | None = None,
+                             latest_service_date: dt.date | None = None, min_claims: int = 100) -> bool:
+    """Denial rate by service month with a 95% Wilson band. Months under
+    min_claims are not drawn (their count is stated in the title), since the
+    early backfill holds few claims. The latest month is marked when partial.
+    Claims are treated as independent. Synthetic data."""
+    valid = [m for m in monthly if m["month"] != INVALID_SERVICE_MONTH]
+    rows = [m for m in valid if m["claims"] >= min_claims]
+    if not rows:
+        return False
+    coverage = partial_month_note(rows[-1]["month"], snapshot_date, latest_service_date)
+    if rows[-1]["month"] != valid[-1]["month"]:
+        coverage = None                       # the latest month is too small to be drawn
+    months = [m["month"] for m in rows]
+    rates, lows, highs = [], [], []
+    z = 1.96
+    for m in rows:
+        n, p = m["claims"], m["denied"] / m["claims"]
+        centre = (p + z * z / (2 * n)) / (1 + z * z / n)
+        half = z * ((p * (1 - p) / n + z * z / (4 * n * n)) ** 0.5) / (1 + z * z / n)
+        rates.append(p)
+        lows.append(max(0.0, p - (centre - half)))
+        highs.append(max(0.0, centre + half - p))
+    x = list(range(len(months)))
+    fig, ax = plt.subplots(figsize=(9, 4.4))
+    ax.errorbar(x, rates, yerr=[lows, highs], fmt="o", capsize=4, color="#1971c2")
+    if coverage:
+        ax.axvspan(x[-1] - 0.3, x[-1] + 0.3, color="#fff0ca", zorder=0)
+        months[-1] += "*"
+    ax.set_xticks(x, months)
+    title = "Denial rate by service month with 95% interval (synthetic, generator-shaped)"
+    if len(valid) > len(rows):
+        title += f"\n{len(valid) - len(rows)} months under {min_claims} claims (sparse backfill) not shown"
+    if coverage:
+        title += f"\n* {coverage}."
+    ax.set_title(title, fontsize=10)
+    ax.set_ylim(bottom=0)
+    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _pos: f"{v:.0%}"))
+    ax.set_ylabel("Share of claims denied")
     fig.autofmt_xdate()
     fig.tight_layout()
     fig.savefig(out_path, dpi=120)

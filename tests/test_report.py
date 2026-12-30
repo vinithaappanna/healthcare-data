@@ -303,3 +303,24 @@ def test_report_labels_cumulative_followup_and_fixed_denominator():
     assert 'All rows use the same 30-day eligible cohort.' in md and 'do not add the rows.' in md
     for row in ('| 7 | 5 | 1 | 20.00% |', '| 14 | 5 | 2 | 40.00% |', '| 30 | 5 | 3 | 60.00% |'):
         assert row in md
+
+
+def test_monthly_denial_rate_chart_skips_small_months_and_marks_a_partial_one(tmp_path, monkeypatch):
+    seen = {}
+
+    def keep(fig, *_a, **_k):
+        ax = fig.axes[0]
+        seen["title"], seen["ticks"] = ax.get_title(), [t.get_text() for t in ax.get_xticklabels()]
+
+    monkeypatch.setattr(report.plt.Figure, "savefig", keep)
+
+    def month(name, claims, denied):
+        return {"month": name, "claims": claims, "denied": denied}
+
+    rows = [month("2026-09", 5, 5), month("2026-10", 200, 20), month("2026-11", 100, 0),
+            month("2026-12", 300, 33), month(report.INVALID_SERVICE_MONTH, 500, 500)]
+    assert report.plot_monthly_denial_rate(rows, tmp_path / "d.png", snapshot_date=dt.date(2026, 12, 20),
+                                           latest_service_date=dt.date(2026, 12, 20))
+    assert seen["ticks"] == ["2026-10", "2026-11", "2026-12*"]
+    assert "1 months under 100 claims" in seen["title"] and "* 2026-12" in seen["title"]
+    assert not report.plot_monthly_denial_rate([month("2026-09", 5, 1)], tmp_path / "n.png")

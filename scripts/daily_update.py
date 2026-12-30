@@ -234,6 +234,9 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
         print("wrote age band chart")
     if report.plot_dollar_waterfall(pipe.dollar_waterfall(), REPORTS / "dollar_waterfall.png"):
         print("wrote dollar waterfall chart")
+    if report.plot_monthly_denial_rate(monthly, REPORTS / "monthly_denial_rate.png",
+                                       snapshot_date=today, latest_service_date=latest_service_date):
+        print("wrote monthly denial rate chart")
     if report.plot_denial_categories(pipe.denial_categories(), REPORTS / "denial_categories.png"):
         print("wrote denial category chart")
     if report.plot_denial_reasons(reasons, REPORTS / "denial_reasons.png"):
