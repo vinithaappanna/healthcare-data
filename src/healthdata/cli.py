@@ -21,6 +21,7 @@
   python scripts/query.py oopshift [--limits ...] [--attachments 25000,50000]   # stop-loss counts if the plan absorbed cost share above an out-of-pocket limit (synthetic what-if)
   python scripts/query.py oopplans [--limit 6000]   # members above a hypothetical out-of-pocket limit by plan type (synthetic)
   python scripts/query.py oopmonths [--limit 6000]   # members newly above a hypothetical out-of-pocket limit per service month (synthetic)
+  python scripts/query.py oopwatch [--limit 6000] [--share 0.8] [--csv]   # members close to, not above, a hypothetical out-of-pocket limit (synthetic)
   python scripts/query.py stoploss [--attachment 10000]   # illustrative excess-of-loss view
   python scripts/query.py appealscenario [--rates 0.05,0.1] [--exclude REASON]   # hypothetical review-queue sizing
   python scripts/query.py profile      # column profile: blanks, distinct values, numeric range
@@ -160,6 +161,7 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     op = sub.add_parser("oopscreen"); op.add_argument("--limits", default="3000,6000,9000")
     os_ = sub.add_parser("oopshift"); os_.add_argument("--limits", default="3000,6000,9000"); os_.add_argument("--attachments", default="25000,50000")
     sub.add_parser("oopmonths").add_argument("--limit", type=float, default=6000.0)
+    ow = sub.add_parser("oopwatch"); ow.add_argument("--limit", type=float, default=6000.0); ow.add_argument("--share", type=float, default=0.8); ow.add_argument("--csv", action="store_true")
     sub.add_parser("oopplans").add_argument("--limit", type=float, default=6000.0)
     for name in ("reconcile", "origins", "bands", "summary", "months", "gates", "denials", "profile", "batches", "batchdrift", "trendtest", "originmix", "waterfall", "stats", "costshare", "memberconc", "weekday", "ratespread", "dxintervals", "pairs", "pam", "pareto", "reasonmix", "repeatdenials", "denialmatrix", "gaps", "utilization", "dxbreadth", "memberspan", "codemix", "repeatvisits", "denialfollowup", "firstclaim", "zerodiscount", "roundamount", "memberconflicts", "billedquartile", "seqgaps", "dxletter", "costspread", "codeconc", "claimconc", "arrivals", "sameday", "ageintervals", "reasonage", "reasonproc", "costproc", "planintervals", "procintervals"):
         sub.add_parser(name)        # whole-store views: no key
@@ -402,6 +404,20 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
             return 0
         print(json.dumps({**out, "note": "synthetic members; paid dollars in the latest stored service year only; "
                           "illustrative parameters, not contract terms, and no prediction of who will cross"}, indent=2))
+        return 0
+    if args.cmd == "oopwatch":
+        try:
+            out = pipe.out_of_pocket_watch(args.limit, args.share)
+        except ValueError as e:
+            print(json.dumps({"error": str(e)}))
+            return 2
+        if args.csv:
+            import csv as _csv
+            writer = _csv.DictWriter(sys.stdout, fieldnames=["member_id", "cost_share", "remaining_to_limit"], lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(out["members"])
+            return 0
+        print(json.dumps({**out, "note": "synthetic members and a hypothetical limit; being close does not predict crossing"}, indent=2))
         return 0
     if args.cmd in ("oopscreen", "oopshift", "oopplans", "oopmonths"):
         def amounts(text):

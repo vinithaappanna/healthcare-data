@@ -487,7 +487,7 @@ def test_reconcile_passes_on_clean_store_and_catches_dropped_rows(tmp_path):
     pipe = Pipeline(tmp_path / "r.csv")
     pipe.ingest(ClaimGenerator(seed=33).claims(250, service_date=dt.date(2026, 12, 1), spread_days=90))   # fixed: check count follows the years stored
     out = pipe.reconcile()
-    assert len(out) == 79 and all(r["ok"] for r in out)
+    assert len(out) == 80 and all(r["ok"] for r in out)
     # a blank plan_type silently drops the row from the plan views: reconcile must say so
     store = pipe.load_store()
     victim = next(iter(store.values()))
@@ -2236,3 +2236,21 @@ def test_reconcile_flags_by_plan_and_crossing_month_views_that_drop_members(tmp_
     assert "out-of-pocket by plan: members" in bad
     assert sum(p["above"] for p in real_plans()["plans"]) > 0          # so an empty crossing view must be wrong
     assert "out-of-pocket crossing months: above by latest date" in bad
+
+
+def test_out_of_pocket_watch_keeps_members_close_to_but_not_above_the_limit(tmp_path):
+    base = ClaimGenerator(1).claim(dt.date(2026, 5, 1))
+
+    def row(cid, member, share):
+        return {**base, "claim_id": cid, "member_id": member, "service_date": "2026-05-01", "billed_amount": 9000.0,
+                "allowed_amount": share + 100.0, "paid_amount": 100.0, "status": "paid", "denial_reason": ""}
+
+    pipe = Pipeline(tmp_path / "c.csv")
+    assert pipe.out_of_pocket_watch()["members"] == []
+    pipe.ingest([row("A", "M1", 799.99), row("B", "M2", 800.0), row("C", "M3", 1000.0), row("D", "M4", 1000.01),
+                 row("E", "M5", 950.0)])
+    out = pipe.out_of_pocket_watch(1000.0, 0.8)
+    assert [(m["member_id"], m["remaining_to_limit"]) for m in out["members"]] == [("M3", 0.0), ("M5", 50.0), ("M2", 200.0)]
+    for bad in ((0, 0.8), (1000.0, 0), (1000.0, 1.5)):
+        with pytest.raises(ValueError):
+            pipe.out_of_pocket_watch(*bad)

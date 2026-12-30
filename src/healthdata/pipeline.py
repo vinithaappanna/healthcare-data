@@ -381,6 +381,10 @@ class Pipeline:
             plans = self.out_of_pocket_by_plan()
             months = self.out_of_pocket_crossing_months()["months"]
             above = sum(s > Decimal(str(plans["limit"])) for s in shares)
+            watch = self.out_of_pocket_watch()
+            low = Decimal(str(watch["limit"])) * Decimal(str(watch["watch_share"]))
+            checks.append(("out-of-pocket watch: members", len(watch["members"]),
+                           sum(low <= s <= Decimal(str(watch["limit"])) for s in shares)))
             checks += [("out-of-pocket by plan: members", sum(p["members"] for p in plans["plans"]), len(shares)),
                        ("out-of-pocket by plan: above", sum(p["above"] for p in plans["plans"]), above),
                        ("out-of-pocket crossing months: above by latest date",
@@ -1111,6 +1115,39 @@ class Pipeline:
             total += new
             rows.append({"month": month, "newly_above": new, "above_by_month_end": total})
         return {"limit": limit, "year": latest.year, "latest_service_date": latest.isoformat(), "months": rows}
+
+    def out_of_pocket_watch(self, limit: float = 6000.0, watch_share: float = 0.8) -> dict:
+        """Members of the latest service year whose cost share is at least
+        `watch_share` of a hypothetical `limit` but not above it, closest first.
+        Same cost share as the out-of-pocket screen (non-denied claims). Being
+        close does not predict crossing. The generator applies no limit.
+        Synthetic data."""
+        if not math.isfinite(limit) or limit <= 0:
+            raise ValueError("limit must be a finite positive number")
+        if not math.isfinite(watch_share) or not 0 < watch_share <= 1:
+            raise ValueError("watch share must be above 0 and at most 1")
+        dated = []
+        for row in self.load_store().values():
+            if row["status"] == "denied":
+                continue
+            try:
+                dated.append((parse_service_date(row["service_date"]), row))
+            except ValueError:
+                continue
+        base = {"limit": limit, "watch_share": watch_share}
+        if not dated:
+            return {**base, "year": None, "latest_service_date": None, "members": []}
+        latest = max(d for d, _ in dated)
+        cents: dict[str, int] = {}
+        for day, row in dated:
+            if day.year == latest.year:
+                cents[row["member_id"]] = (cents.get(row["member_id"], 0) + round(float(row["allowed_amount"] or 0) * 100)
+                                           - round(float(row["paid_amount"] or 0) * 100))
+        cap, floor = round(limit * 100), round(limit * watch_share * 100)
+        members = [{"member_id": m, "cost_share": c / 100, "remaining_to_limit": (cap - c) / 100}
+                   for m, c in cents.items() if floor <= c <= cap]
+        members.sort(key=lambda r: (r["remaining_to_limit"], r["member_id"]))
+        return {**base, "year": latest.year, "latest_service_date": latest.isoformat(), "members": members}
 
     def out_of_pocket_screen(self, limits: tuple[float, ...] = (3000.0, 6000.0, 9000.0)) -> dict:
         """Member cost share (allowed minus paid on non-denied claims) added up

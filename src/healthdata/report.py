@@ -102,7 +102,8 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                     oop_screen: dict | None = None,
                     oop_shift: dict | None = None,
                     oop_plans: dict | None = None,
-                    oop_months: dict | None = None) -> str:
+                    oop_months: dict | None = None,
+                    oop_watch: dict | None = None) -> str:
     generated_at = generated_at or dt.datetime.now(dt.timezone.utc)
     total_paid = sum(m["paid"] for m in monthly)
     total_billed = sum(m["billed"] for m in monthly)
@@ -567,6 +568,11 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                   "| --- | ---: | ---: | ---: |"]
         lines += [f"| {r['plan']} | {r['members']} | {r['above']} | {r['share']:.1%} ({r['low']:.1%} to {r['high']:.1%}) |"
                   for r in oop_plans["plans"]]
+    if oop_watch and oop_watch["year"]:
+        lines += ["", "### Members close to the limit", "",
+                  f"Service year {oop_watch['year']}: {len(oop_watch['members'])} members have cost share of at least "
+                  f"{oop_watch['watch_share']:.0%} of a hypothetical ${oop_watch['limit']:,.0f} limit and are not above "
+                  "it. Being close does not predict crossing. Member list: `python scripts/query.py oopwatch --csv`."]
     if oop_months and oop_months["months"]:
         lines += ["", "### When members went above the limit", "",
                   f"Service year {oop_months['year']}, hypothetical ${oop_months['limit']:,.0f} limit, cost share added "
