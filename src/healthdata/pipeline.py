@@ -374,6 +374,17 @@ class Pipeline:
             for layer in view.get("layers", []):
                 checks.append((f"out-of-pocket {year}: above ${layer['limit']:,.0f}", layer["members_above"],
                                sum(s > Decimal(str(layer["limit"])) for s in shares)))
+        # By-plan and crossing-month views use the latest year with a non-denied claim.
+        claim_year = max((y for y, m in rollup.items() if any(c[2] for c in m.values())), default=None)
+        if claim_year is not None:
+            shares = [c[1] for c in rollup[claim_year].values() if c[2]]
+            plans = self.out_of_pocket_by_plan()
+            months = self.out_of_pocket_crossing_months()["months"]
+            above = sum(s > Decimal(str(plans["limit"])) for s in shares)
+            checks += [("out-of-pocket by plan: members", sum(p["members"] for p in plans["plans"]), len(shares)),
+                       ("out-of-pocket by plan: above", sum(p["above"] for p in plans["plans"]), above),
+                       ("out-of-pocket crossing months: above by latest date",
+                        months[-1]["above_by_month_end"] if months else 0, above)]
         latest = list(rollup[max(rollup)].values())
         for r in self.out_of_pocket_stop_loss_shift()["rows"]:
             limit, a = Decimal(str(r["limit"])), Decimal(str(r["attachment"]))

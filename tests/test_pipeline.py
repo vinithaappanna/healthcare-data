@@ -487,7 +487,7 @@ def test_reconcile_passes_on_clean_store_and_catches_dropped_rows(tmp_path):
     pipe = Pipeline(tmp_path / "r.csv")
     pipe.ingest(ClaimGenerator(seed=33).claims(250, service_date=dt.date(2026, 12, 1), spread_days=90))   # fixed: check count follows the years stored
     out = pipe.reconcile()
-    assert len(out) == 76 and all(r["ok"] for r in out)
+    assert len(out) == 79 and all(r["ok"] for r in out)
     # a blank plan_type silently drops the row from the plan views: reconcile must say so
     store = pipe.load_store()
     victim = next(iter(store.values()))
@@ -2224,3 +2224,15 @@ def test_out_of_pocket_crossing_months_counts_each_member_once_in_service_order(
     assert year["layers"][0]["members_above"] == out["months"][-1]["above_by_month_end"]
     with pytest.raises(ValueError):
         pipe.out_of_pocket_crossing_months(float("nan"))
+
+
+def test_reconcile_flags_by_plan_and_crossing_month_views_that_drop_members(tmp_path, monkeypatch):
+    pipe = Pipeline(tmp_path / "r.csv")
+    pipe.ingest(ClaimGenerator(seed=33).claims(600, service_date=dt.date(2026, 12, 1), spread_days=90))
+    real_plans, real_months = pipe.out_of_pocket_by_plan, pipe.out_of_pocket_crossing_months
+    monkeypatch.setattr(pipe, "out_of_pocket_by_plan", lambda: {**real_plans(), "plans": real_plans()["plans"][1:]})
+    monkeypatch.setattr(pipe, "out_of_pocket_crossing_months", lambda: {**real_months(), "months": []})
+    bad = [r["check"] for r in pipe.reconcile() if not r["ok"]]
+    assert "out-of-pocket by plan: members" in bad
+    assert sum(p["above"] for p in real_plans()["plans"]) > 0          # so an empty crossing view must be wrong
+    assert "out-of-pocket crossing months: above by latest date" in bad
