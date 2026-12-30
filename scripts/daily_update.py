@@ -239,6 +239,9 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
         print("wrote monthly denial rate chart")
     if report.plot_paid_change_bridge(pipe.paid_change_bridge(), REPORTS / "paid_change_bridge.png"):
         print("wrote paid change chart")
+    if report.plot_procedure_denial_intervals(pipe.procedure_denial_intervals(),
+                                              REPORTS / "procedure_denial_intervals.png"):
+        print("wrote procedure interval chart")
     if report.plot_denial_categories(pipe.denial_categories(), REPORTS / "denial_categories.png"):
         print("wrote denial category chart")
     if report.plot_denial_reasons(reasons, REPORTS / "denial_reasons.png"):

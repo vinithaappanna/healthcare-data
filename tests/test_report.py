@@ -337,3 +337,19 @@ def test_paid_change_bridge_chart_tiles_steps_and_removes_a_stale_file(tmp_path,
     assert bars == [(0, 1000), (700, 300), (700, 150), (850, 50), (0, 900)]
     assert [t.get_text() for t in seen[0].axes[0].texts] == ["$1.00k", "-$300", "+$150", "+$50", "$900"]
     assert not report.plot_paid_change_bridge({}, out) and not out.exists()
+
+
+def test_procedure_interval_chart_sorts_colors_flags_and_removes_a_stale_file(tmp_path, monkeypatch):
+    def row(code, rate, flag):
+        return {"procedure_code": code, "claims": 1200, "denial_rate": rate, "low": rate - 0.02,
+                "high": rate + 0.02, "differs_from_overall": flag}
+    data = {"overall_denial_rate": 0.14, "procedures": [row("99213", 0.2, True), row("93000", 0.13, False)]}
+    seen = []
+    monkeypatch.setattr(report.plt, "close", seen.append)
+    out = tmp_path / "p.png"
+    assert report.plot_procedure_denial_intervals(data, out) and out.stat().st_size > 0
+    ax = seen[0].axes[0]
+    assert [t.get_text() for t in ax.get_yticklabels()] == ["93000 (n=1,200)", "99213 (n=1,200)"]
+    colors = [line.get_color() for line in ax.lines if len(line.get_xdata()) == 2 and line.get_linestyle() == "-"]
+    assert colors == ["#495057", "#a61e4d"]
+    assert not report.plot_procedure_denial_intervals({"procedures": []}, out) and not out.exists()

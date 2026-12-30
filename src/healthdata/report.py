@@ -728,6 +728,7 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
     if proc_intervals and proc_intervals.get("procedures"):
         pi = proc_intervals
         lines += ["", "## Procedure denial rates with intervals", "",
+                  "![Procedure denial rates](procedure_denial_intervals.png)", "",
                   f"{pi['codes_listed']} procedure codes with {pi['min_claims']}+ claims "
                   f"({pi['codes_below_min']} thinner codes counted, not listed), 95% Wilson intervals "
                   f"against the overall denial rate ({pi['overall_denial_rate']:.1%}). {pi['flagged']} code(s) "
@@ -1035,6 +1036,37 @@ def plot_paid_change_bridge(b: dict, out_path) -> bool:
     ax.set_ylabel("Paid (USD)")
     ax.set_title("What moved paid dollars by service month (synthetic)")
     fig.text(0.5, 0.01, "Arithmetic split, not a cause. Claim volume follows how batches were generated, not utilization.",
+             ha="center", fontsize=8)
+    fig.tight_layout(rect=(0, 0.04, 1, 1))
+    fig.savefig(out_path, dpi=120)
+    plt.close(fig)
+    return True
+
+
+def plot_procedure_denial_intervals(data: dict, out_path) -> bool:
+    """Dot-and-whisker chart of denial rate per procedure code with its 95%
+    Wilson interval and a line at the overall rate. Codes whose interval
+    excludes the overall rate are red. With no listed code it removes a chart
+    left by an earlier run."""
+    rows = (data or {}).get("procedures") or []
+    if not rows:
+        Path(out_path).unlink(missing_ok=True)
+        return False
+    rows = sorted(rows, key=lambda r: (r["denial_rate"], r["procedure_code"]))
+    overall = data["overall_denial_rate"]
+    fig, ax = plt.subplots(figsize=(8, 1.6 + 0.3 * len(rows)))
+    for i, r in enumerate(rows):
+        color = "#a61e4d" if r["differs_from_overall"] else "#495057"
+        ax.plot([r["low"], r["high"]], [i, i], color=color, linewidth=2)
+        ax.plot([r["denial_rate"]], [i], "o", color=color)
+    ax.axvline(overall, color="#f08c00", linestyle="--", label=f"Overall {overall:.1%}")
+    ax.set_yticks(range(len(rows)))
+    ax.set_yticklabels([f"{r['procedure_code']} (n={r['claims']:,})" for r in rows], fontsize=8)
+    ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:.0%}"))
+    ax.set_xlabel("Denial rate with 95% Wilson interval (axis does not start at zero)")
+    ax.set_title("Denial rate by procedure code (synthetic)")
+    ax.legend(fontsize=8, loc="lower right")
+    fig.text(0.5, 0.01, "Red excludes the overall rate: a prompt to look, not a finding. Repeat members make intervals too narrow.",
              ha="center", fontsize=8)
     fig.tight_layout(rect=(0, 0.04, 1, 1))
     fig.savefig(out_path, dpi=120)
