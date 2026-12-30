@@ -324,3 +324,16 @@ def test_monthly_denial_rate_chart_skips_small_months_and_marks_a_partial_one(tm
     assert seen["ticks"] == ["2026-10", "2026-11", "2026-12*"]
     assert "1 months under 100 claims" in seen["title"] and "* 2026-12" in seen["title"]
     assert not report.plot_monthly_denial_rate([month("2026-09", 5, 1)], tmp_path / "n.png")
+
+
+def test_paid_change_bridge_chart_tiles_steps_and_removes_a_stale_file(tmp_path, monkeypatch):
+    bridge = {"previous_month": "2026-10", "current_month": "2026-11", "previous_paid": 1000.0,
+              "current_paid": 900.0, "volume_effect": -300.0, "mix_effect": 150.0, "paid_per_claim_effect": 50.0}
+    seen = []
+    monkeypatch.setattr(report.plt, "close", seen.append)
+    out = tmp_path / "b.png"
+    assert report.plot_paid_change_bridge(bridge, out) and out.stat().st_size > 0
+    bars = [(p.get_y(), p.get_height()) for p in seen[0].axes[0].patches]
+    assert bars == [(0, 1000), (700, 300), (700, 150), (850, 50), (0, 900)]
+    assert [t.get_text() for t in seen[0].axes[0].texts] == ["$1.00k", "-$300", "+$150", "+$50", "$900"]
+    assert not report.plot_paid_change_bridge({}, out) and not out.exists()

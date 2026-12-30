@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import calendar
 import datetime as dt
+from pathlib import Path
 
 import matplotlib
 
@@ -799,6 +800,7 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
             return f"-${abs(v):,.0f}" if round(v) < 0 else f"${v:,.0f}"
 
         lines += ["", "## What moved paid dollars, latest two ended months", "",
+                  "![Paid change bridge](paid_change_bridge.png)", "",
                   f"Paid went from {money(b['previous_paid'])} on {b['previous_claims']:,} claims ({b['previous_month']}) "
                   f"to {money(b['current_paid'])} on {b['current_claims']:,} claims ({b['current_month']}). The three parts "
                   "add up to the change (rounding aside). Synthetic data: monthly claim volume follows how batches "
@@ -995,6 +997,46 @@ def plot_dollar_waterfall(w: dict, out_path) -> bool:
     ax.set_xlabel(f"Cumulative billed (USD; total {display_amount(billed)})")
     ax.set_title("Where billed dollars go (synthetic, illustrative)")
     fig.tight_layout()
+    fig.savefig(out_path, dpi=120)
+    plt.close(fig)
+    return True
+
+
+def plot_paid_change_bridge(b: dict, out_path) -> bool:
+    """Waterfall from the earlier month's paid dollars to the later month's:
+    volume, procedure mix and paid per claim, each starting where the last one
+    ended. With no bridge to draw it removes a chart left by an earlier run."""
+    if not b:
+        Path(out_path).unlink(missing_ok=True)
+        return False
+
+    def short(v, signed=False):
+        sign = "-" if v < 0 else "+" if signed else ""
+        size, unit = (1e6, "M") if abs(v) >= 1e6 else (1e3, "k") if abs(v) >= 1e3 else (1, "")
+        return f"{sign}${abs(v) / size:,.{2 if unit else 0}f}{unit}"
+
+    fig, ax = plt.subplots(figsize=(8, 4))
+    ax.bar(0, b["previous_paid"], color="#868e96")
+    ax.text(0, b["previous_paid"], short(b["previous_paid"]), ha="center", va="bottom", fontsize=8)
+    level = b["previous_paid"]
+    for i, key in enumerate(("volume_effect", "mix_effect", "paid_per_claim_effect"), start=1):
+        step = b[key]
+        ax.bar(i, abs(step), bottom=min(level, level + step), color="#a61e4d" if step < 0 else "#2b8a3e")
+        ax.text(i, max(level, level + step), short(step, signed=True), ha="center", va="bottom", fontsize=8)
+        level += step
+    ax.bar(4, b["current_paid"], color="#495057")
+    ax.text(4, b["current_paid"], short(b["current_paid"]), ha="center", va="bottom", fontsize=8)
+    ax.set_xticks(range(5))
+    ax.set_xticklabels([f"Paid {b['previous_month']}", "Claim\nvolume", "Procedure\nmix",
+                        "Paid per claim\n(incl. denials)", f"Paid {b['current_month']}"], fontsize=8)
+    ax.margins(y=0.12)
+    ax.set_ylim(bottom=0)
+    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: short(v)))
+    ax.set_ylabel("Paid (USD)")
+    ax.set_title("What moved paid dollars by service month (synthetic)")
+    fig.text(0.5, 0.01, "Arithmetic split, not a cause. Claim volume follows how batches were generated, not utilization.",
+             ha="center", fontsize=8)
+    fig.tight_layout(rect=(0, 0.04, 1, 1))
     fig.savefig(out_path, dpi=120)
     plt.close(fig)
     return True

@@ -12,6 +12,10 @@ A dashed segment and an asterisk mark a partial final month. The latest stored s
 
 ![Denial reasons](reports/denial_reasons.png)
 
+![What moved paid dollars](reports/paid_change_bridge.png)
+
+Paid dollars between the two latest ended service months, split into claim volume, procedure mix and paid per claim. It is arithmetic on synthetic data, not a cause.
+
 ## What it does
 
 - `healthdata.claims` - deterministic synthetic claims (plans, procedures,
