@@ -64,6 +64,7 @@
   python scripts/query.py roundamount   # share of claims with whole-dollar billed amounts, overall and by plan
   python scripts/query.py zerodiscount  # non-denied claims with allowed = billed, and paid = allowed, overall and by plan
   python scripts/query.py gaps         # days with no claims between first and last service date
+  python scripts/query.py denialqueue [--reason TEXT] [--limit N] [--csv]   # denied claims for one reason, largest billed first (limit 0 = all)
   python scripts/query.py dupqueue     # unpaid service keys with a duplicate-claim denial, claim IDs included (--csv for a spreadsheet)
   python scripts/query.py duppaid      # later claims that paid on a repeated member/procedure/date, with the first claim (--csv)
   python scripts/query.py denials      # denial categories and denied dollars by plan
@@ -78,6 +79,7 @@ import json
 import sys
 from pathlib import Path
 
+from .claims import DENIAL_REASONS
 from .pipeline import Pipeline
 
 
@@ -157,6 +159,7 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     sub.add_parser("originrates").add_argument("--exact", action="store_true")
     sub.add_parser("roundcheck")
     sub.add_parser("dupqueue").add_argument("--csv", action="store_true")
+    dq = sub.add_parser("denialqueue"); dq.add_argument("--reason", default="missing prior authorization"); dq.add_argument("--limit", type=int, default=20); dq.add_argument("--csv", action="store_true")
     sub.add_parser("duppaid").add_argument("--csv", action="store_true")
     op = sub.add_parser("oopscreen"); op.add_argument("--limits", default="3000,6000,9000")
     os_ = sub.add_parser("oopshift"); os_.add_argument("--limits", default="3000,6000,9000"); os_.add_argument("--attachments", default="25000,50000")
@@ -512,6 +515,29 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
                           "note": "synthetic data; no claim on these member/procedure/date keys has a paid amount. An original "
                                   "may sit outside this store and claims are not linked, so this is a list to check, not proof "
                                   "a denial was wrong. Billed is not an amount owed"}, indent=2))
+        return 0
+    if args.cmd == "denialqueue":
+        if args.limit < 0:
+            print("--limit must be 0 (all) or a positive number", file=sys.stderr)
+            return 2
+        out = pipe.denial_queue(args.reason)
+        known = list(dict.fromkeys([*DENIAL_REASONS, *out["known_reasons"]]))
+        if out["reason"].casefold() not in {r.casefold() for r in known}:
+            print(f"unknown denial reason {args.reason!r}; choose from: {', '.join(known)}",
+                  file=sys.stderr)
+            return 2
+        shown = out["claims"][:args.limit] if args.limit else out["claims"]
+        if args.csv:
+            writer = csv.DictWriter(sys.stdout, fieldnames=["claim_id", "member_id", "plan_type", "procedure_code",
+                                                            "service_date", "billed_amount", "later_paid_claim_id"],
+                                    lineterminator="\n")
+            writer.writeheader()
+            writer.writerows({**c, "billed_amount": f"{c['billed_amount']:.2f}"} for c in shown)
+            return 0
+        print(json.dumps({**out, "claims": shown, "shown": len(shown),
+                          "note": "synthetic data; a worklist sorted by billed amount, not an appeal recommendation. Billed is not "
+                                  "an amount owed. A later paid claim for the same member and procedure is not linked to the "
+                                  "denial and may be a new visit. Totals cover all matching claims, not only those shown"}, indent=2))
         return 0
     if args.cmd == "duppaid":
         claims = pipe.duplicate_paid_queue()

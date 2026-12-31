@@ -2998,6 +2998,41 @@ class Pipeline:
                          "first": min(g["dates"]).isoformat(), "last": max(g["dates"]).isoformat()}
                         for k, g in top_groups]}
 
+    def denial_queue(self, reason: str) -> dict:
+        """Denied claims with one recorded reason (case ignored), largest billed
+        first, each with the earliest paid claim for the same member and
+        procedure on a later service date, if the store has one. That match does
+        not link the two claims or show the denial was resolved."""
+        rows = list(self.load_store().values())
+        wanted = reason.strip().casefold()
+        reasons = sorted({r["denial_reason"] for r in rows if r["status"] == "denied" and r["denial_reason"]})
+
+        def day(r):
+            try:
+                return parse_service_date(r["service_date"])
+            except ValueError:
+                return None
+
+        paid: dict[tuple, list] = {}
+        for r in rows:
+            if r["status"] == "paid" and (d := day(r)) is not None:
+                paid.setdefault((r["member_id"], r["procedure_code"]), []).append((d, r["claim_id"]))
+        claims = []
+        for r in rows:
+            if r["status"] != "denied" or r["denial_reason"].strip().casefold() != wanted:
+                continue
+            d = day(r)
+            later = min((p for p in paid.get((r["member_id"], r["procedure_code"]), ()) if d and p[0] > d),
+                        default=None)
+            claims.append({"claim_id": r["claim_id"], "member_id": r["member_id"], "plan_type": r["plan_type"],
+                           "procedure_code": r["procedure_code"], "service_date": r["service_date"],
+                           "billed_amount": round(float(r["billed_amount"] or 0), 2),
+                           "later_paid_claim_id": later[1] if later else ""})
+        claims.sort(key=lambda c: (-c["billed_amount"], c["claim_id"]))
+        return {"reason": reason.strip(), "known_reasons": reasons, "count": len(claims),
+                "billed_total": round(sum(c["billed_amount"] for c in claims), 2),
+                "with_later_paid": sum(bool(c["later_paid_claim_id"]) for c in claims), "claims": claims}
+
     def denial_followups(self) -> dict:
         """Count denied claims followed by a paid claim for the same member
         and procedure on a strictly later stored service date. Bucket the lag

@@ -1434,3 +1434,25 @@ def test_out_of_pocket_commands_take_custom_amounts_and_reject_bad_ones(tmp_path
                 ["oopplans", "--limit=-5"]):
         assert cli.main(bad, store=path) == 2
         assert "error" in json.loads(capsys.readouterr().out)
+
+
+def test_denialqueue_sorts_matches_later_paid_and_rejects_unknown_reason(tmp_path, capsys):
+    path = tmp_path / "c.csv"
+    denied = dict(status="denied", denial_reason="missing prior authorization", allowed_amount=0, paid_amount=0)
+    Pipeline(path).ingest([
+        make_valid("CLM-A", billed_amount=200, service_date="2026-10-01", **denied),
+        make_valid("CLM-B", billed_amount=900, service_date="2026-11-20", member_id="MBR-0002", **denied),
+        make_valid("CLM-C", service_date="2026-10-01"),                      # same day, not later
+        make_valid("CLM-D", service_date="2026-10-20"),
+        make_valid("CLM-E", service_date="2026-10-09"),                      # earliest later paid
+    ])
+    assert cli.main(["denialqueue", "--reason", "Missing Prior Authorization"], store=path) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert [(c["claim_id"], c["later_paid_claim_id"]) for c in out["claims"]] == [("CLM-B", ""), ("CLM-A", "CLM-E")]
+    assert (out["count"], out["billed_total"], out["with_later_paid"]) == (2, 1100, 1)
+    assert cli.main(["denialqueue", "--limit", "1", "--csv"], store=path) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 2 and lines[1].startswith("CLM-B,") and ",900.00," in lines[1]
+    assert cli.main(["denialqueue", "--reason", "nope"], store=path) == 2
+    assert "missing prior authorization" in capsys.readouterr().err
+    assert cli.main(["denialqueue", "--limit", "-1"], store=path) == 2

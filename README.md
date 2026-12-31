@@ -52,6 +52,7 @@ python scripts/query.py member MBR-0076   # member lookup
 python scripts/query.py plan PPO          # plan lookup
 python scripts/query.py procedure 99213   # procedure lookup
 python scripts/query.py diagnosis I10     # diagnosis lookup
+python scripts/query.py denialqueue       # missing-prior-authorization denials, largest billed first (--reason, --limit 0 for all, --csv)
 python scripts/query.py dupqueue          # duplicate denials with nothing paid on the service key
 python scripts/query.py dupqueue --csv    # same list, one row per claim
 python scripts/query.py duppaid           # later claims that paid on a repeated service key
