@@ -64,6 +64,7 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                     stop_loss_years: dict | None = None,
                     stop_loss_watches: list[dict] | None = None,
                     reason_shift: dict | None = None,
+                    year_view_note: str = "",
                     paid_bridge: dict | None = None,
                     stop_loss_drivers: dict | None = None,
                     stop_loss_crossers: list[dict] | None = None,
@@ -125,6 +126,7 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
         f"Billed ${total_billed:,.0f}, paid ${total_paid:,.0f}, "
         f"denied {denied} overall.",
         "",
+        *([year_view_note, ""] if year_view_note else []),
         "## Monthly financials",
         "",
         MONTH_NOTE + (f" {coverage}. Do not compare that total with a full month." if coverage else ""),
@@ -1160,7 +1162,7 @@ def plot_member_paid_distribution(watch: dict, out_path, lines: tuple[float, ...
 
 def plot_cost_share_distribution(data: dict, out_path, limits: tuple[float, ...] = (3000.0, 6000.0, 9000.0),
                                  bin_width: float = 500.0) -> bool:
-    """Histogram of cost share per member in the latest service year, with a
+    """Histogram of cost share per member in the reporting service year, with a
     line at each hypothetical out-of-pocket limit and the number of members
     above it. `data` comes from Pipeline.member_cost_shares. The count axis is
     logarithmic so the small tail stays visible. Synthetic data."""

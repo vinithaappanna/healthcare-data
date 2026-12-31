@@ -16,7 +16,7 @@
   python scripts/query.py stats        # billed percentiles and plan/age-band independence tests
   python scripts/query.py costshare    # allowed, paid and member share by plan and age band (non-denied claims)
   python scripts/query.py waterfall    # billed -> allowed -> paid dollar waterfall
-  python scripts/query.py stopwatch [--attachment 50000] [--share 0.5] [--csv]   # members above or approaching an attachment in the latest service year
+  python scripts/query.py stopwatch [--attachment 50000] [--share 0.5] [--csv]   # members above or approaching an attachment in the reporting service year
   python scripts/query.py oopscreen [--limits 3000,6000,9000]   # member cost share per service year against hypothetical out-of-pocket limits
   python scripts/query.py oopshift [--limits ...] [--attachments 25000,50000]   # stop-loss counts if the plan absorbed cost share above an out-of-pocket limit (synthetic what-if)
   python scripts/query.py oopplans [--limit 6000]   # members above a hypothetical out-of-pocket limit by plan type (synthetic)
@@ -405,7 +405,7 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
             writer.writeheader()
             writer.writerows(out["members"])
             return 0
-        print(json.dumps({**out, "note": "synthetic members; paid dollars in the latest stored service year only; "
+        print(json.dumps({**out, "note": "synthetic members; paid dollars in the reporting service year only; "
                           "illustrative parameters, not contract terms, and no prediction of who will cross"}, indent=2))
         return 0
     if args.cmd == "oopwatch":

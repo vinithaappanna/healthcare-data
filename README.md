@@ -72,7 +72,7 @@ python scripts/query.py reasonproc      # does the denial-reason mix differ by p
 python scripts/query.py costproc        # network discount, member cost share and average allowed per procedure code (non-denied claims)
 python scripts/query.py planintervals   # denial rate per plan with a 95% Wilson interval and a flag vs the overall rate
 python scripts/query.py memberconc       # share of paid dollars held by the top 10% of members, plus Gini
-python scripts/query.py stopwatch [--attachment 50000] [--share 0.5] [--csv]   # synthetic members above or approaching an attachment point in the latest service year (illustrative, not contract terms)
+python scripts/query.py stopwatch [--attachment 50000] [--share 0.5] [--csv]   # synthetic members above or approaching an attachment point in the reporting service year (illustrative, not contract terms)
 python scripts/query.py oopscreen [--limits 3000,6000,9000]   # member cost share per service year against hypothetical out-of-pocket limits (synthetic; the generator applies no limit, not plan terms)
 python scripts/query.py oopshift [--limits ...] [--attachments 25000,50000]   # stop-loss counts if the plan absorbed cost share above an out-of-pocket limit (synthetic what-if)
 python scripts/query.py oopplans [--limit 6000]   # members above a hypothetical out-of-pocket limit by plan type (synthetic; no plan design applied)
@@ -125,6 +125,10 @@ The update uses the New York calendar date for batch IDs and stores the last bat
 
 The latest generated report lives at
 [reports/claims_report.md](reports/claims_report.md).
+
+## Service years
+
+Stop-loss and out-of-pocket views describe one reporting service year. That is the latest stored year, except that a new year only takes over once stored service dates in it reach April 1. Until then the views stay on the year before, and the report says so.
 
 ## Data
 

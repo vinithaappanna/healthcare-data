@@ -127,6 +127,24 @@ def validate(claim: dict) -> list[str]:
 REDATE_TAG = "2026-11-23"       # data_origin suffix for rows whose service_date was redistributed
 
 
+# A new service year takes over the year views once stored service dates in it
+# reach this month (April), so a few January claims do not replace a full year.
+YEAR_TAKEOVER_MONTH = 4
+
+
+def reporting_date(days) -> dt.date:
+    """The latest date of the service year that year views describe: the latest
+    stored year, unless its latest date is before April and the year before it
+    has records, in which case the year before."""
+    days = list(days)
+    latest = max(days)
+    if latest.month < YEAR_TAKEOVER_MONTH:
+        prior = [d for d in days if d.year == latest.year - 1]
+        if prior:
+            return max(prior)
+    return latest
+
+
 class InvalidStoredClaims(ValueError):
     """The existing CSV has an invalid structure and must not be rewritten."""
 
@@ -350,11 +368,16 @@ class Pipeline:
         per service year, then for the latest year members and dollars above
         each attachment as paid and with cost share above the limit added."""
         rollup: dict[int, dict[str, list[Decimal]]] = {}
+        days, claim_days = [], []
         for row in store.values():
             try:
-                year = parse_service_date(row["service_date"]).year
+                day = parse_service_date(row["service_date"])
             except ValueError:
                 continue
+            year = day.year
+            days.append(day)
+            if row["status"] != "denied":
+                claim_days.append(day)
             cell = rollup.setdefault(year, {}).setdefault(row["member_id"], [Decimal(0), Decimal(0), Decimal(0)])
             paid = Decimal(str(row["paid_amount"] or 0))
             cell[0] += paid
@@ -375,7 +398,7 @@ class Pipeline:
                 checks.append((f"out-of-pocket {year}: above ${layer['limit']:,.0f}", layer["members_above"],
                                sum(s > Decimal(str(layer["limit"])) for s in shares)))
         # By-plan and crossing-month views use the latest year with a non-denied claim.
-        claim_year = max((y for y, m in rollup.items() if any(c[2] for c in m.values())), default=None)
+        claim_year = reporting_date(claim_days).year if claim_days else None
         if claim_year is not None:
             shares = [c[1] for c in rollup[claim_year].values() if c[2]]
             plans = self.out_of_pocket_by_plan()
@@ -389,7 +412,7 @@ class Pipeline:
                        ("out-of-pocket by plan: above", sum(p["above"] for p in plans["plans"]), above),
                        ("out-of-pocket crossing months: above by latest date",
                         months[-1]["above_by_month_end"] if months else 0, above)]
-        latest = list(rollup[max(rollup)].values())
+        latest = list(rollup[reporting_date(days).year].values())
         for r in self.out_of_pocket_stop_loss_shift()["rows"]:
             limit, a = Decimal(str(r["limit"])), Decimal(str(r["attachment"]))
             for when, totals in (("before", [c[0] for c in latest]),
@@ -402,21 +425,21 @@ class Pipeline:
 
     def _stop_loss_checks(self, store: dict) -> list[tuple]:
         """The stop-loss views against one rollup of the raw store: members above
-        each attachment in the latest service year, as counted by the watch
+        each attachment in the reporting service year, as counted by the watch
         list, the plan split, the lookback and the procedure breakdown, plus
         members with a claim and dollars above the attachment."""
         dated = []
         for row in store.values():
             try:
-                dated.append((parse_service_date(row["service_date"]).year, row))
+                dated.append((parse_service_date(row["service_date"]), row))
             except ValueError:
                 continue
         if not dated:
             return []
-        year = max(y for y, _ in dated)
+        year = reporting_date(d for d, _ in dated).year
         paid: dict[str, list] = {}
-        for y, row in dated:
-            if y == year:
+        for day, row in dated:
+            if day.year == year:
                 paid.setdefault(row["member_id"], []).append(float(row["paid_amount"] or 0))
         totals = [round(math.fsum(v), 2) for v in paid.values()]
         checks = []
@@ -976,7 +999,7 @@ class Pipeline:
 
     def stop_loss_drivers(self, attachment: float = 50000.0) -> dict:
         """Paid dollars by procedure for members above an attachment point in
-        the latest stored service year, next to the same split for all other
+        the reporting service year, next to the same split for all other
         members. Membership in the top group is defined by paid dollars, so
         costly procedures are expected to dominate it; this shows what the
         dollars are, not why a member got there. Returns {"procedures": []}
@@ -1012,7 +1035,7 @@ class Pipeline:
 
     def member_cost_shares(self) -> dict:
         """Each member's cost share (allowed minus paid on non-denied claims) in
-        the latest service year that has any, on the same basis as the
+        the reporting service year that has any, on the same basis as the
         out-of-pocket screen. Returns {"year": None, ...} when there is none.
         Synthetic data."""
         years: dict[int, dict[str, int]] = {}
@@ -1031,12 +1054,12 @@ class Pipeline:
             latest[day.year] = max(latest.get(day.year, day), day)
         if not years:
             return {"year": None, "latest_service_date": None, "shares": []}
-        year = max(years)
+        year = reporting_date(latest.values()).year
         return {"year": year, "latest_service_date": latest[year].isoformat(),
                 "shares": sorted(c / 100 for c in years[year].values())}
 
     def out_of_pocket_by_plan(self, limit: float = 6000.0, z: float = 1.96) -> dict:
-        """Per plan type, in the latest service year with a non-denied claim:
+        """Per plan type, in the reporting service year with a non-denied claim:
         members with one, members whose cost share is above a hypothetical
         `limit`, and that share with a 95% Wilson interval. Same members and
         cost share as the out-of-pocket screen; a member is filed under the plan
@@ -1055,7 +1078,7 @@ class Pipeline:
                 continue
         if not dated:
             return {"limit": limit, "year": None, "plans": []}
-        year = max(d for d, _ in dated).year
+        year = reporting_date(d for d, _ in dated).year
         members: dict[str, list] = {}
         for day, row in sorted(dated, key=lambda x: (x[0], x[1]["claim_id"])):
             if day.year == year:
@@ -1077,7 +1100,7 @@ class Pipeline:
         return {"limit": limit, "year": year, "plans": plans}
 
     def out_of_pocket_crossing_months(self, limit: float = 6000.0) -> dict:
-        """When members of the latest service year first went above a
+        """When members of the reporting service year first went above a
         hypothetical `limit`, adding cost share in service-date order (claim id
         breaks ties). Returns members newly above per service month and the
         running total, which ends at the out-of-pocket screen's count. Order is
@@ -1096,7 +1119,7 @@ class Pipeline:
                 continue
         if not dated:
             return {"limit": limit, "year": None, "latest_service_date": None, "months": []}
-        latest = max(d for d, _ in dated)
+        latest = reporting_date(d for d, _ in dated)
         running: dict[str, int] = {}
         crossed: set[str] = set()
         months: dict[str, int] = {}
@@ -1117,7 +1140,7 @@ class Pipeline:
         return {"limit": limit, "year": latest.year, "latest_service_date": latest.isoformat(), "months": rows}
 
     def out_of_pocket_watch(self, limit: float = 6000.0, watch_share: float = 0.8) -> dict:
-        """Members of the latest service year whose cost share is at least
+        """Members of the reporting service year whose cost share is at least
         `watch_share` of a hypothetical `limit` but not above it, closest first.
         Same cost share as the out-of-pocket screen (non-denied claims). Being
         close does not predict crossing. The generator applies no limit.
@@ -1137,7 +1160,7 @@ class Pipeline:
         base = {"limit": limit, "watch_share": watch_share}
         if not dated:
             return {**base, "year": None, "latest_service_date": None, "members": []}
-        latest = max(d for d, _ in dated)
+        latest = reporting_date(d for d, _ in dated)
         cents: dict[str, int] = {}
         for day, row in dated:
             if day.year == latest.year:
@@ -1185,7 +1208,7 @@ class Pipeline:
 
     def out_of_pocket_stop_loss_shift(self, limits: tuple[float, ...] = (3000.0, 6000.0, 9000.0),
                                       attachments: tuple[float, ...] = (25000.0, 50000.0)) -> dict:
-        """What-if for the latest stored service year: if the plan had absorbed
+        """What-if for the reporting service year: if the plan had absorbed
         each member's cost share above a hypothetical out-of-pocket limit, that
         amount would add to the member's paid dollars. Shows how many members
         are above each stop-loss attachment, and the dollars above it, before
@@ -1193,12 +1216,15 @@ class Pipeline:
         assumes all of them do. Synthetic data, not plan or contract terms."""
         if not limits or not attachments or not all(math.isfinite(x) and x > 0 for x in (*limits, *attachments)):
             raise ValueError("limits and attachments must be finite positive numbers")
+        days: list[dt.date] = []
         members: dict[tuple[int, str], list[int]] = {}
         for row in self.load_store().values():
             try:
-                year = parse_service_date(row["service_date"]).year
+                day = parse_service_date(row["service_date"])
+                year = day.year
             except ValueError:
                 continue
+            days.append(day)
             cell = members.setdefault((year, row["member_id"]), [0, 0])    # paid cents, cost share cents
             paid = round(float(row["paid_amount"] or 0) * 100)
             cell[0] += paid
@@ -1206,7 +1232,7 @@ class Pipeline:
                 cell[1] += round(float(row["allowed_amount"] or 0) * 100) - paid
         if not members:
             return {"year": None, "rows": []}
-        year = max(y for y, _m in members)
+        year = reporting_date(days).year
         cells = [c for (y, _m), c in members.items() if y == year]
         rows = []
         for limit in sorted(limits):
@@ -2026,7 +2052,7 @@ class Pipeline:
         return {"years": out, "claims_without_usable_date": undated}
 
     def stop_loss_new_crossers(self, attachment: float = 50000.0) -> dict:
-        """Members who are above `attachment` in the latest stored service year
+        """Members who are above `attachment` in the reporting service year
         only when the latest ingest batch is counted. The batch is the highest
         CLM-yymmdd-Bnn claim id prefix; other ids are never the latest batch.
         A batch can carry back-dated service, so "new" means new to this store,
@@ -2046,7 +2072,7 @@ class Pipeline:
         if not dated or not batches:
             return out
         batch = max(batches, key=batches.get)
-        year = max(d for d, _ in dated).year
+        year = reporting_date(d for d, _ in dated).year
         before, added = {}, {}
         for day, row in dated:
             if day.year != year:
@@ -2063,7 +2089,7 @@ class Pipeline:
         return {**out, "batch": batch, "year": year}
 
     def stop_loss_by_plan(self, attachment: float = 50000.0, z: float = 1.96) -> dict:
-        """Per plan type, in the latest stored service year: members with a
+        """Per plan type, in the reporting service year: members with a
         claim, members above `attachment`, that share with a 95% Wilson
         interval, and paid dollars above the attachment. Members with only
         denied claims count in the denominator. A member is filed under the
@@ -2079,7 +2105,7 @@ class Pipeline:
                 continue
         if not dated:
             return {"attachment": attachment, "year": None, "plans": []}
-        year = max(d for d, _ in dated).year
+        year = reporting_date(d for d, _ in dated).year
         members: dict[str, list] = {}
         for day, row in sorted(dated, key=lambda x: (x[0], x[1]["claim_id"])):
             if day.year == year:
@@ -2101,7 +2127,7 @@ class Pipeline:
         return {"attachment": attachment, "year": year, "plans": plans}
 
     def stop_loss_lookback(self, attachment: float = 50000.0, watch_share: float = 0.5) -> dict:
-        """Split members of the latest stored service year by where their paid
+        """Split members of the reporting service year by where their paid
         dollars stood at a cutoff service date (the last day of the month two
         before the latest one), then count who is above `attachment` by the
         latest date. Members first seen after the cutoff are in "no claim yet".
@@ -2120,7 +2146,7 @@ class Pipeline:
         empty = {"attachment": attachment, "watch_share": watch_share, "cutoff": None, "latest": None, "groups": []}
         if not dated:
             return empty
-        latest = max(d for d, _ in dated)
+        latest = reporting_date(d for d, _ in dated)
         if latest.month < 3:
             return empty
         cutoff = dt.date(latest.year, latest.month - 1, 1) - dt.timedelta(days=1)
@@ -2148,7 +2174,7 @@ class Pipeline:
 
     def stop_loss_duplicate_exposure(self, attachment: float = 50000.0) -> dict:
         """How much of the stop-loss picture rests on claims still to be checked
-        as duplicates: the latest service year with and without later paid
+        as duplicates: the reporting service year with and without later paid
         claims that follow an earlier paid claim on the same member, procedure
         and service date (from duplicate_paid_queue). Repeat services can be
         legitimate, so this is a what-if for review order, not a correction.
@@ -2165,7 +2191,7 @@ class Pipeline:
                "paid_above_without": 0.0, "members": []}
         if not dated:
             return out
-        year = max(d for d, _ in dated).year
+        year = reporting_date(d for d, _ in dated).year
         flagged = {c["claim_id"] for c in self.duplicate_paid_queue() if c["earlier_claim_paid"]}
         paid: dict[str, list] = {}
         for day, row in dated:
@@ -2188,7 +2214,7 @@ class Pipeline:
                 "paid_above_without": round(out["paid_above_without"], 2)}
 
     def stop_loss_watch(self, attachment: float = 50000.0, watch_share: float = 0.5) -> dict:
-        """Members whose paid dollars in the latest stored service year are at
+        """Members whose paid dollars in the reporting service year are at
         least `watch_share` of an attachment point: the ones already above it and
         the ones getting close. Sorted by paid, highest first. Claims without a
         usable service date are left out and counted. Illustrative, synthetic
@@ -2207,7 +2233,7 @@ class Pipeline:
         base = {"attachment": attachment, "watch_share": watch_share, "claims_without_usable_date": undated}
         if not dated:
             return {**base, "year": None, "latest_service_date": None, "above": 0, "approaching": 0, "members": []}
-        latest = max(d for d, _ in dated)
+        latest = reporting_date(d for d, _ in dated)
         members: dict[str, dict] = {}
         for day, row in dated:
             if day.year != latest.year:
@@ -3032,6 +3058,23 @@ class Pipeline:
         return {"reason": reason.strip(), "known_reasons": reasons, "count": len(claims),
                 "billed_total": round(sum(c["billed_amount"] for c in claims), 2),
                 "with_later_paid": sum(bool(c["later_paid_claim_id"]) for c in claims), "claims": claims}
+
+    def year_view_note(self) -> str:
+        """Empty while the year views describe the reporting service year,
+        otherwise a sentence saying which year they show and why."""
+        days = []
+        for row in self.load_store().values():
+            try:
+                days.append(parse_service_date(row["service_date"]))
+            except ValueError:
+                continue
+        if not days or (shown := reporting_date(days)).year == max(days).year:
+            return ""
+        newest = max(days)
+        count = sum(d.year == newest.year for d in days)
+        return (f"Stop-loss and out-of-pocket year views show service year {shown.year}. {newest.year} has {count:,} "
+                f"claim(s) with service dates through {newest.isoformat()} and takes over once stored dates reach "
+                f"April 1, {newest.year}.")
 
     def denial_followups(self) -> dict:
         """Count denied claims followed by a paid claim for the same member

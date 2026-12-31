@@ -2254,3 +2254,28 @@ def test_out_of_pocket_watch_keeps_members_close_to_but_not_above_the_limit(tmp_
     for bad in ((0, 0.8), (1000.0, 0), (1000.0, 1.5)):
         with pytest.raises(ValueError):
             pipe.out_of_pocket_watch(*bad)
+
+
+def test_year_views_stay_on_the_full_year_until_april(tmp_path):
+    import datetime as dt
+    from healthdata.pipeline import reporting_date
+    assert reporting_date([dt.date(2027, 1, 2)]) == dt.date(2027, 1, 2)          # nothing earlier to show
+    assert reporting_date([dt.date(2025, 12, 1), dt.date(2027, 1, 2)]) == dt.date(2027, 1, 2)   # not the year before
+    assert reporting_date([dt.date(2026, 12, 30), dt.date(2027, 3, 31)]) == dt.date(2026, 12, 30)
+    assert reporting_date([dt.date(2026, 12, 30), dt.date(2027, 4, 1)]) == dt.date(2027, 4, 1)
+
+    pipe = Pipeline(tmp_path / "c.csv")
+    big = dict(billed_amount=70000, allowed_amount=68000, paid_amount=60000)
+    pipe.ingest([make_valid("CLM-A", service_date="2026-12-20", **big),
+                 make_valid("CLM-B", member_id="MBR-0002", service_date="2027-01-03")])
+    for view in (pipe.stop_loss_watch(), pipe.member_cost_shares(), pipe.stop_loss_by_plan(),
+                 pipe.stop_loss_duplicate_exposure(), pipe.out_of_pocket_by_plan(), pipe.out_of_pocket_watch(),
+                 pipe.out_of_pocket_crossing_months(), pipe.out_of_pocket_stop_loss_shift()):
+        assert view["year"] == 2026
+    assert pipe.stop_loss_watch()["above"] == 1 and pipe.stop_loss_lookback()["latest"] == "2026-12-20"
+    assert all(c["ok"] for c in pipe.reconcile())
+    assert "service year 2026. 2027 has 1 claim(s)" in pipe.year_view_note()
+
+    pipe.ingest([make_valid("CLM-C", member_id="MBR-0003", service_date="2027-04-01")])
+    assert pipe.stop_loss_watch()["year"] == 2027 and pipe.year_view_note() == ""
+    assert all(c["ok"] for c in pipe.reconcile())

@@ -194,6 +194,7 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
                                dx_overall_rate=pipe.store_summary()["denial_rate"],
                                dx_proc_pairs=pipe.diagnosis_procedure_pairs(),
                                reasons_by_month=pipe.denial_reasons_by_month(),
+                               year_view_note=pipe.year_view_note(),
                                statuses=pipe.status_breakdown(),
                                member_dist=pipe.member_claim_distribution(),
                                dup_leakage=pipe.duplicate_leakage(),
