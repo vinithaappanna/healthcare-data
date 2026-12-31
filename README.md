@@ -16,6 +16,10 @@ A dashed segment and an asterisk mark a partial final month. The latest stored s
 
 Paid dollars between the two latest ended service months, split into claim volume, procedure mix and paid per claim. It is arithmetic on synthetic data, not a cause.
 
+![Denied billed dollars by month](reports/denied_dollars_by_month.png)
+
+Billed dollars on denied claims by reason for recent ended service months. A charge is not a loss, and synthetic month size is not utilization.
+
 ![Denial rate by plan and age band](reports/denial_matrix.png)
 
 Plan and age band are synthetic labels, and the generator does not use them to decide denials, so colour here is mostly chance.

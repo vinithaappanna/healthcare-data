@@ -3076,6 +3076,25 @@ class Pipeline:
                 f"claim(s) with service dates through {newest.isoformat()} and takes over once stored dates reach "
                 f"April 1, {newest.year}.")
 
+    def denied_dollars_by_reason_month(self, months: int = 6) -> dict:
+        """Billed dollars on denied claims by reason for the last `months` ended
+        service months that have claims. The month of the latest stored service
+        date is treated as not ended and is left out. Billed is a charge, not a
+        loss or an amount owed."""
+        cells: dict[str, dict[str, int]] = {}
+        for row in self.load_store().values():
+            try:
+                month = parse_service_date(row["service_date"]).strftime("%Y-%m")
+            except ValueError:
+                continue
+            reasons = cells.setdefault(month, {})
+            if row["status"] == "denied":
+                name = row["denial_reason"] or "Unknown"
+                reasons[name] = reasons.get(name, 0) + round(float(row["billed_amount"] or 0) * 100)
+        shown = sorted(cells)[:-1][-months:]
+        names = sorted({name for m in shown for name in cells[m]})
+        return {"months": shown, "reasons": {n: [cells[m].get(n, 0) / 100 for m in shown] for n in names}}
+
     def denial_followups(self) -> dict:
         """Count denied claims followed by a paid claim for the same member
         and procedure on a strictly later stored service date. Bucket the lag

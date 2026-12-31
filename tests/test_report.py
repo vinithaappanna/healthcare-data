@@ -369,3 +369,27 @@ def test_denial_matrix_chart_hides_thin_cells_and_removes_a_stale_file(tmp_path,
     assert ax.images[0].get_clim() == pytest.approx((0.09, 0.19))
     data["rows"][0]["cells"][0]["denial_rate"] = None
     assert not report.plot_denial_matrix(data, out) and not out.exists()
+
+
+def test_denied_dollars_by_month_data_and_chart(tmp_path, monkeypatch):
+    from healthdata.pipeline import Pipeline
+
+    def claim(cid, day, billed, reason=""):
+        return {"claim_id": cid, "member_id": "MBR-0001", "plan_type": "PPO", "age_band": "30-44",
+                "service_date": day, "procedure_code": "99213", "diagnosis_code": "I10", "billed_amount": billed,
+                "allowed_amount": 0 if reason else billed, "paid_amount": 0 if reason else billed,
+                "status": "denied" if reason else "paid", "denial_reason": reason}
+
+    pipe = Pipeline(tmp_path / "c.csv")
+    pipe.ingest([claim("CLM-A", "2026-09-05", 100.10, "duplicate claim"), claim("CLM-B", "2026-09-06", 50.20, "duplicate claim"),
+                 claim("CLM-C", "2026-10-05", 40, "timely filing exceeded"), claim("CLM-D", "2026-10-06", 999),
+                 claim("CLM-E", "2026-11-01", 500, "duplicate claim")])       # latest month is left out
+    data = pipe.denied_dollars_by_reason_month()
+    assert data == {"months": ["2026-09", "2026-10"],
+                    "reasons": {"duplicate claim": [150.3, 0.0], "timely filing exceeded": [0.0, 40.0]}}
+    seen = []
+    monkeypatch.setattr(report.plt, "close", seen.append)
+    out = tmp_path / "d.png"
+    assert report.plot_denied_dollars_by_month(data, out) and out.stat().st_size > 0
+    assert [t.get_text() for t in seen[0].axes[0].texts] == ["$150", "$40"]
+    assert not report.plot_denied_dollars_by_month({"months": [], "reasons": {}}, out) and not out.exists()

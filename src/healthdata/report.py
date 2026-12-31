@@ -210,6 +210,7 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                          f"${st['billed']:,.0f} | ${st['paid']:,.0f} |")
     if reasons_by_month:
         lines += ["", "## Leading denial reason by month", "",
+                  "![Denied billed dollars by month](denied_dollars_by_month.png)", "",
                   "Counts include denied claims with a recorded reason and a valid service date. Months with fewer than 10 "
                   "such records are omitted. The synthetic generator shapes service-month volumes; older backfill is sparse.", "",
                   "| Month | Denials | Leading reason | Share of denials |",
@@ -1115,6 +1116,39 @@ def plot_denial_matrix(data: dict, out_path) -> bool:
     ax.set_title(f"Denial rate by plan and age band (synthetic), overall {overall:.1%}")
     fig.colorbar(image, ax=ax, format=FuncFormatter(lambda v, _: f"{v:.0%}"))
     fig.text(0.5, 0.01, f"Many cells, so some gaps are chance. Grey: under {data['min_claims']} claims.",
+             ha="center", fontsize=8)
+    fig.tight_layout(rect=(0, 0.04, 1, 1))
+    fig.savefig(out_path, dpi=120)
+    plt.close(fig)
+    return True
+
+
+def plot_denied_dollars_by_month(data: dict, out_path) -> bool:
+    """Stacked bars of denied billed dollars by reason per ended service month.
+    With nothing denied in those months it removes a chart left by an earlier run."""
+    months, reasons = (data or {}).get("months") or [], (data or {}).get("reasons") or {}
+    totals = [sum(values[i] for values in reasons.values()) for i in range(len(months))]
+    if not sum(totals):
+        Path(out_path).unlink(missing_ok=True)
+        return False
+
+    def short(v):
+        size, unit = (1e6, "M") if v >= 1e6 else (1e3, "k") if v >= 1e3 else (1, "")
+        return f"${v / size:,.{1 if unit else 0}f}{unit}"
+
+    fig, ax = plt.subplots(figsize=(9, 4.6))
+    base = [0.0] * len(months)
+    for name, values in sorted(reasons.items(), key=lambda item: (-sum(item[1]), item[0])):
+        ax.bar(months, values, bottom=base, label=name)
+        base = [a + b for a, b in zip(base, values)]
+    for i, total in enumerate(totals):
+        ax.annotate(short(total), xy=(i, total), xytext=(0, 3), textcoords="offset points", ha="center", fontsize=8)
+    ax.set_ylim(0, max(totals) * 1.15)
+    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: short(v)))
+    ax.set_ylabel("Billed on denied claims (USD)")
+    ax.set_title("Denied billed dollars by reason, ended service months (synthetic)", fontsize=11)
+    ax.legend(fontsize=8, loc="upper left", bbox_to_anchor=(1.01, 1))
+    fig.text(0.5, 0.01, "Billed is a charge, not a loss. Early months are sparse backfill; month size is not utilization.",
              ha="center", fontsize=8)
     fig.tight_layout(rect=(0, 0.04, 1, 1))
     fig.savefig(out_path, dpi=120)
