@@ -1,6 +1,8 @@
 """Report rendering: markdown content and chart files."""
 import datetime as dt
 
+import pytest
+
 from healthdata import report
 
 MONTHLY = [
@@ -353,3 +355,17 @@ def test_procedure_interval_chart_sorts_colors_flags_and_removes_a_stale_file(tm
     colors = [line.get_color() for line in ax.lines if len(line.get_xdata()) == 2 and line.get_linestyle() == "-"]
     assert colors == ["#495057", "#a61e4d"]
     assert not report.plot_procedure_denial_intervals({"procedures": []}, out) and not out.exists()
+
+
+def test_denial_matrix_chart_hides_thin_cells_and_removes_a_stale_file(tmp_path, monkeypatch):
+    data = {"bands": ["0-17", "18-34"], "min_claims": 30, "overall_rate": 0.14, "max_gap_pp": None,
+            "rows": [{"plan": "HMO", "cells": [{"claims": 40, "denial_rate": 0.15}, {"claims": 3, "denial_rate": None}]}]}
+    seen = []
+    monkeypatch.setattr(report.plt, "close", seen.append)
+    out = tmp_path / "m.png"
+    assert report.plot_denial_matrix(data, out) and out.stat().st_size > 0
+    ax = seen[0].axes[0]
+    assert [t.get_text() for t in ax.texts] == ["15.0%\nn=40", "-\nn=3"]
+    assert ax.images[0].get_clim() == pytest.approx((0.09, 0.19))
+    data["rows"][0]["cells"][0]["denial_rate"] = None
+    assert not report.plot_denial_matrix(data, out) and not out.exists()

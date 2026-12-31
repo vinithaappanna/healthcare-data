@@ -92,6 +92,7 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                     member_denials: dict | None = None,
                     plan_intervals: list[dict] | None = None,
                     plan_age: dict | None = None,
+                    denial_matrix: dict | None = None,
                     proc_screen: dict | None = None,
                     proc_intervals: dict | None = None,
                     reason_mix_proc: dict | None = None,
@@ -714,6 +715,13 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                   "| --- |" + " ---: |" * len(plan_age["bands"])]
         for r in plan_age["rows"]:
             lines.append(f"| {r['plan']} | " + " | ".join("-" if v is None else f"${v:,.0f}" for v in r["avg_paid"]) + " |")
+    if denial_matrix and denial_matrix.get("max_gap_pp") is not None:
+        m = denial_matrix
+        lines += ["", "## Denial rate: plan x age band", "",
+                  "![Denial rate by plan and age band](denial_matrix.png)", "",
+                  f"Overall {m['overall_rate']:.1%}. The widest gap between two cells with {m['min_claims']}+ claims is "
+                  f"{m['max_gap_pp']:.1f} points. With this many cells some gaps arrive by chance, and plan and age are "
+                  "synthetic labels that the generator does not use to decide denials: prompts to look, not findings."]
     if proc_screen and proc_screen["tested"]:
         lines += ["", "## Procedure denial-rate screen", "",
                   f"{proc_screen['tested']} procedure codes with {proc_screen['min_claims']}+ claims tested against the overall "
@@ -1069,6 +1077,44 @@ def plot_procedure_denial_intervals(data: dict, out_path) -> bool:
     ax.set_title("Denial rate by procedure code (synthetic)")
     ax.legend(fontsize=8, loc="lower right")
     fig.text(0.5, 0.01, "Red excludes the overall rate: a prompt to look, not a finding. Repeat members make intervals too narrow.",
+             ha="center", fontsize=8)
+    fig.tight_layout(rect=(0, 0.04, 1, 1))
+    fig.savefig(out_path, dpi=120)
+    plt.close(fig)
+    return True
+
+
+def plot_denial_matrix(data: dict, out_path) -> bool:
+    """Heatmap of denial rate by plan and age band, coloured by distance from
+    the overall rate. Cells under the claim floor are grey with no rate. With no
+    reportable cell it removes a chart left by an earlier run."""
+    rows = (data or {}).get("rows") or []
+    rates = [c["denial_rate"] for r in rows for c in r["cells"] if c["denial_rate"] is not None]
+    if not rates:
+        Path(out_path).unlink(missing_ok=True)
+        return False
+    overall = data["overall_rate"]
+    # A floor of 5 points keeps small chance gaps from looking like strong colour.
+    spread = max(0.05, max(abs(v - overall) for v in rates))
+    grid = [[float("nan") if c["denial_rate"] is None else c["denial_rate"] for c in r["cells"]] for r in rows]
+    fig, ax = plt.subplots(figsize=(8, 1.9 + 0.6 * len(rows)))
+    cmap = plt.get_cmap("RdBu_r").copy()
+    cmap.set_bad("#dee2e6")
+    image = ax.imshow(grid, cmap=cmap, vmin=overall - spread, vmax=overall + spread, aspect="auto")
+    for y, r in enumerate(rows):
+        for x, c in enumerate(r["cells"]):
+            rate = "-" if c["denial_rate"] is None else f"{c['denial_rate']:.1%}"
+            dark = c["denial_rate"] is not None and abs(c["denial_rate"] - overall) > 0.6 * spread
+            ax.text(x, y, f"{rate}\nn={c['claims']:,}", ha="center", va="center", fontsize=8,
+                    color="white" if dark else "black")
+    ax.set_xticks(range(len(data["bands"])))
+    ax.set_xticklabels(data["bands"])
+    ax.set_yticks(range(len(rows)))
+    ax.set_yticklabels([r["plan"] for r in rows])
+    ax.set_xlabel("Age band")
+    ax.set_title(f"Denial rate by plan and age band (synthetic), overall {overall:.1%}")
+    fig.colorbar(image, ax=ax, format=FuncFormatter(lambda v, _: f"{v:.0%}"))
+    fig.text(0.5, 0.01, f"Many cells, so some gaps are chance. Grey: under {data['min_claims']} claims.",
              ha="center", fontsize=8)
     fig.tight_layout(rect=(0, 0.04, 1, 1))
     fig.savefig(out_path, dpi=120)

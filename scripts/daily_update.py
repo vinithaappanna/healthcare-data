@@ -186,6 +186,7 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
                                member_denials=pipe.member_denial_experience(),
                                plan_intervals=pipe.plan_denial_intervals(),
                                plan_age=pipe.plan_age_matrix(),
+                               denial_matrix=pipe.denial_rate_matrix(),
                                proc_screen=pipe.procedure_denial_screen(),
                                proc_intervals=pipe.procedure_denial_intervals(),
                                reason_mix_proc=pipe.denial_reason_mix_by_procedure(),
@@ -243,6 +244,8 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
     if report.plot_procedure_denial_intervals(pipe.procedure_denial_intervals(),
                                               REPORTS / "procedure_denial_intervals.png"):
         print("wrote procedure interval chart")
+    if report.plot_denial_matrix(pipe.denial_rate_matrix(), REPORTS / "denial_matrix.png"):
+        print("wrote denial matrix chart")
     if report.plot_denial_categories(pipe.denial_categories(), REPORTS / "denial_categories.png"):
         print("wrote denial category chart")
     if report.plot_denial_reasons(reasons, REPORTS / "denial_reasons.png"):

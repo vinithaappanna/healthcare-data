@@ -16,6 +16,10 @@ A dashed segment and an asterisk mark a partial final month. The latest stored s
 
 Paid dollars between the two latest ended service months, split into claim volume, procedure mix and paid per claim. It is arithmetic on synthetic data, not a cause.
 
+![Denial rate by plan and age band](reports/denial_matrix.png)
+
+Plan and age band are synthetic labels, and the generator does not use them to decide denials, so colour here is mostly chance.
+
 ![Denial rate by procedure](reports/procedure_denial_intervals.png)
 
 Denial rate per illustrative procedure code with a 95% interval against the overall rate. The data is synthetic and the generator does not model procedure as a cause of denial.
