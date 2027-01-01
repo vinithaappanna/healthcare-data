@@ -22,6 +22,7 @@
   python scripts/query.py oopplans [--limit 6000]   # members above a hypothetical out-of-pocket limit by plan type (synthetic)
   python scripts/query.py oopmonths [--limit 6000]   # members newly above a hypothetical out-of-pocket limit per service month (synthetic)
   python scripts/query.py oopwatch [--limit 6000] [--share 0.8] [--csv]   # members close to, not above, a hypothetical out-of-pocket limit (synthetic)
+  python scripts/query.py serviceyears [--csv]   # totals per service calendar year, marking years later batches can still add to
   python scripts/query.py edfrequent [--min 3] [--days 365] [--csv]   # members with repeat 99285 emergency visit dates in a rolling window (synthetic)
   python scripts/query.py stoploss [--attachment 10000]   # illustrative excess-of-loss view
   python scripts/query.py appealscenario [--rates 0.05,0.1] [--exclude REASON]   # hypothetical review-queue sizing
@@ -83,6 +84,7 @@ from pathlib import Path
 
 from .claims import DENIAL_REASONS
 from .pipeline import Pipeline
+from .report import still_filling_through
 
 
 def lookup_claim(pipe: Pipeline, claim_id: str) -> dict | None:
@@ -175,6 +177,28 @@ def frequent_ed_members(rows, minimum: int = 3, days: int = 365) -> list[dict]:
     return sorted(found, key=lambda f: (-f["visit_dates_in_window"], f["member_id"]))
 
 
+def service_year_summary(rows, as_of: date) -> list[dict]:
+    """Totals per service calendar year. `can_still_gain_claims` is true while a
+    later batch could still add a service date in that year, so such a year must
+    not be compared with a closed one. Months with claims do not show a year is
+    complete. Denial rate is denied claims over all claims."""
+    years: dict[int, list[tuple[date, dict]]] = {}
+    for r in rows:
+        day = date.fromisoformat(r["service_date"])
+        years.setdefault(day.year, []).append((day, r))
+    out = []
+    for year, group in sorted(years.items()):
+        money = {k: round(sum(float(r[f"{k}_amount"] or 0) for _, r in group), 2) for k in ("billed", "allowed", "paid")}
+        denied = sum(r["status"] == "denied" for _, r in group)
+        out.append({"service_year": year, "claims": len(group), "members": len({r["member_id"] for _, r in group}),
+                    **money, "denied_claims": denied, "denial_rate": round(denied / len(group), 4),
+                    "months_with_claims": len({d.month for d, _ in group}),
+                    "first_service_date": min(d for d, _ in group).isoformat(),
+                    "latest_service_date": max(d for d, _ in group).isoformat(),
+                    "can_still_gain_claims": still_filling_through(f"{year}-12", as_of) is not None})
+    return out
+
+
 def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -184,6 +208,7 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     sub.add_parser("stoploss").add_argument("--attachment", type=float, default=10000.0)
     sw = sub.add_parser("stopwatch"); sw.add_argument("--attachment", type=float, default=50000.0); sw.add_argument("--share", type=float, default=0.5); sw.add_argument("--csv", action="store_true")
     ed = sub.add_parser("edfrequent"); ed.add_argument("--min", type=int, default=3); ed.add_argument("--days", type=int, default=365); ed.add_argument("--csv", action="store_true")
+    sy = sub.add_parser("serviceyears"); sy.add_argument("--csv", action="store_true")
     sub.add_parser("originrates").add_argument("--exact", action="store_true")
     sub.add_parser("roundcheck")
     sub.add_parser("dupqueue").add_argument("--csv", action="store_true")
@@ -527,6 +552,18 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
         print(json.dumps({**pipe.member_paid_concentration(),
                           "note": "synthetic data; paid dollars across members in this dataset, "
                                   "not a statement about any real population"}, indent=2))
+        return 0
+    if args.cmd == "serviceyears":
+        years = service_year_summary(pipe.load_store().values(), date.today())
+        if args.csv:
+            writer = csv.writer(sys.stdout, lineterminator="\n")
+            fields = ["service_year", "claims", "members", "billed", "allowed", "paid", "denied_claims", "denial_rate",
+                      "months_with_claims", "first_service_date", "latest_service_date", "can_still_gain_claims"]
+            writer.writerow(fields)
+            writer.writerows([y[f] for f in fields] for y in years)
+            return 0
+        print(json.dumps({"years": years, "note": "synthetic data. A year that can still gain claims, or holds only a few "
+                          "months, is not comparable with a full one"}, indent=2))
         return 0
     if args.cmd == "edfrequent":
         if args.min < 1 or args.days < 1:
