@@ -22,6 +22,7 @@
   python scripts/query.py oopplans [--limit 6000]   # members above a hypothetical out-of-pocket limit by plan type (synthetic)
   python scripts/query.py oopmonths [--limit 6000]   # members newly above a hypothetical out-of-pocket limit per service month (synthetic)
   python scripts/query.py oopwatch [--limit 6000] [--share 0.8] [--csv]   # members close to, not above, a hypothetical out-of-pocket limit (synthetic)
+  python scripts/query.py edfrequent [--min 3] [--days 365] [--csv]   # members with repeat 99285 emergency visit dates in a rolling window (synthetic)
   python scripts/query.py stoploss [--attachment 10000]   # illustrative excess-of-loss view
   python scripts/query.py appealscenario [--rates 0.05,0.1] [--exclude REASON]   # hypothetical review-queue sizing
   python scripts/query.py profile      # column profile: blanks, distinct values, numeric range
@@ -74,6 +75,7 @@ Read-only. All data is synthetic.
 from __future__ import annotations
 
 import argparse
+from datetime import date
 import csv
 import json
 import sys
@@ -148,6 +150,31 @@ BATCH_MIX_NOTE = ("Service months are filled unevenly by ingest batches from dif
                   "does not show a time effect. Historical rows are preserved, not regenerated.")
 
 
+def frequent_ed_members(rows, minimum: int = 3, days: int = 365) -> list[dict]:
+    """Members with at least `minimum` distinct emergency-visit service dates
+    (procedure 99285) inside any `days`-long window, most visits first. Every
+    claim status counts, because a denied claim can still be a visit, and two
+    claims on one date count once. A care-outreach screen on synthetic data,
+    not a clinical or utilization-review finding."""
+    visits: dict[str, set] = {}
+    for r in rows:
+        if r["procedure_code"] == "99285":
+            visits.setdefault(r["member_id"], set()).add(date.fromisoformat(r["service_date"]))
+    found = []
+    for member, dates in visits.items():
+        ordered = sorted(dates)
+        best, start, end, left = 0, None, None, 0
+        for right, day in enumerate(ordered):
+            while (day - ordered[left]).days >= days:
+                left += 1
+            if right - left + 1 >= best:      # ties keep the most recent window
+                best, start, end = right - left + 1, ordered[left], day
+        if best >= minimum:
+            found.append({"member_id": member, "visit_dates_in_window": best, "window_first": start.isoformat(),
+                          "window_last": end.isoformat(), "visit_dates_in_store": len(ordered)})
+    return sorted(found, key=lambda f: (-f["visit_dates_in_window"], f["member_id"]))
+
+
 def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -156,6 +183,7 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     ap_ = sub.add_parser("appealscenario"); ap_.add_argument("--rates", default="0.05,0.1,0.2,0.3"); ap_.add_argument("--exclude", action="append", default=[])
     sub.add_parser("stoploss").add_argument("--attachment", type=float, default=10000.0)
     sw = sub.add_parser("stopwatch"); sw.add_argument("--attachment", type=float, default=50000.0); sw.add_argument("--share", type=float, default=0.5); sw.add_argument("--csv", action="store_true")
+    ed = sub.add_parser("edfrequent"); ed.add_argument("--min", type=int, default=3); ed.add_argument("--days", type=int, default=365); ed.add_argument("--csv", action="store_true")
     sub.add_parser("originrates").add_argument("--exact", action="store_true")
     sub.add_parser("roundcheck")
     sub.add_parser("dupqueue").add_argument("--csv", action="store_true")
@@ -499,6 +527,22 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
         print(json.dumps({**pipe.member_paid_concentration(),
                           "note": "synthetic data; paid dollars across members in this dataset, "
                                   "not a statement about any real population"}, indent=2))
+        return 0
+    if args.cmd == "edfrequent":
+        if args.min < 1 or args.days < 1:
+            print("--min and --days must be positive", file=sys.stderr)
+            return 2
+        members = frequent_ed_members(pipe.load_store().values(), args.min, args.days)
+        if args.csv:
+            writer = csv.writer(sys.stdout, lineterminator="\n")
+            fields = ["member_id", "visit_dates_in_window", "window_first", "window_last", "visit_dates_in_store"]
+            writer.writerow(fields)
+            writer.writerows([m[f] for f in fields] for m in members)
+            return 0
+        print(json.dumps({"members": members, "count": len(members), "minimum": args.min, "window_days": args.days,
+                          "note": "synthetic data. Only code 99285 is counted and the data has no other emergency levels or "
+                                  "place of service. Codes were generated at random, so a member on this list does not "
+                                  "show a real care pattern"}, indent=2))
         return 0
     if args.cmd == "dupqueue":
         groups = pipe.duplicate_review_queue()
