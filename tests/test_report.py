@@ -411,3 +411,44 @@ def test_a_recently_ended_month_stays_marked_until_batches_can_no_longer_reach_i
     assert "**2026-12 can still gain claims from later batches through 2027-03-30.**" in md
     assert "can still gain" not in report.render_markdown([], [], [], 14, paid_bridge=bridge,
                                                           snapshot_date=dt.date(2027, 6, 1))
+
+
+def test_still_filling_months_are_marked_in_trend_shift_and_denied_dollars(tmp_path, monkeypatch):
+    trend = [{"month": m, "claims_change": -0.5, "paid_change": -0.5, "denial_rate_pp": 0.1}
+             for m in ("2026-08", "2026-12")]
+    shift = {"previous_month": "2026-11", "current_month": "2026-12", "previous_claims": 10, "current_claims": 4,
+             "rows": [{"reason": "duplicate claim", "previous": 1, "current": 1, "previous_share": 0.1,
+                       "current_share": 0.25, "change": 0.15, "low": -0.2, "high": 0.5}]}
+    day = dt.date(2027, 1, 1)
+    md = report.render_markdown([], [], [], 14, trend=trend, reason_shift=shift, snapshot_date=day)
+    assert "| 2026-12\\* |" in md and "| 2026-08 |" in md
+    assert "**2026-12 can still gain claims from later batches**" in md
+    later = report.render_markdown([], [], [], 14, trend=trend, reason_shift=shift, snapshot_date=dt.date(2027, 6, 1))
+    assert "can still gain" not in later and "| 2026-12 |" in later
+
+    seen = []
+    monkeypatch.setattr(report.plt, "close", seen.append)
+    data = {"months": ["2026-08", "2026-12"], "reasons": {"duplicate claim": [10.0, 5.0]}}
+    assert report.plot_denied_dollars_by_month(data, tmp_path / "d.png", as_of=day)
+    seen[0].canvas.draw()
+    assert [t.get_text() for t in seen[0].axes[0].get_xticklabels()] == ["2026-08", "2026-12*"]
+    assert "lower bar may be incomplete" in seen[0].texts[0].get_text()
+
+
+def test_new_year_round_keeps_december_marked(tmp_path):
+    import sys
+    from pathlib import Path
+    from zoneinfo import ZoneInfo
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import daily_update
+
+    def run(*when):
+        assert daily_update.main(root=tmp_path, now=dt.datetime(*when, tzinfo=ZoneInfo("America/New_York"))) == 0
+        return (tmp_path / "reports" / "claims_report.md").read_text()
+
+    run(2026, 12, 31, 20, 0)
+    md = run(2027, 1, 1, 0, 30)
+    assert "Do not compare that total with a full month" in md and "| 2026-12\\* |" in md
+    ids = (tmp_path / "data" / "claims.csv").read_text()
+    assert "CLM-61231-B01-" in ids and "CLM-70101-B01-" in ids

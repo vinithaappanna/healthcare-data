@@ -247,7 +247,7 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
     if report.plot_denial_matrix(pipe.denial_rate_matrix(), REPORTS / "denial_matrix.png"):
         print("wrote denial matrix chart")
     if report.plot_denied_dollars_by_month(pipe.denied_dollars_by_reason_month(),
-                                           REPORTS / "denied_dollars_by_month.png"):
+                                           REPORTS / "denied_dollars_by_month.png", as_of=today):
         print("wrote denied dollars by month chart")
     if report.plot_denial_categories(pipe.denial_categories(), REPORTS / "denial_categories.png"):
         print("wrote denial category chart")

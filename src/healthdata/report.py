@@ -815,6 +815,9 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                   "Several reasons are tested at once without adjustment and claims from one member are treated as "
                   "independent, so read an interval that excludes zero as a prompt to look, not a finding. "
                   "Synthetic data.", "",
+                  *([f"**{rs['current_month']} can still gain claims from later batches**, so its counts and these "
+                     "changes are provisional.", ""]
+                    if still_filling_through(rs["current_month"], snapshot_date) else []),
                   f"| Reason | {rs['previous_month']} | {rs['current_month']} | Change (points) | 95% interval (points) |",
                   "| --- | ---: | ---: | ---: | ---: |"]
         for r in rs["rows"]:
@@ -847,9 +850,13 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
             return "-" if v is None else f"{v:+.1%}" if suffix == "%" else f"{v:+.2f} pp"
         lines += ["", "## Month-over-month trend (up to 6 ended months with data)", "", MONTH_NOTE, "",
                   "A dash means there is no comparable prior calendar month or the prior value is zero for a percent change.", "",
+                  *(["\\* This month can still gain claims from later batches, so its changes are provisional and a "
+                     "drop may only be incomplete data.", ""]
+                    if any(still_filling_through(t["month"], snapshot_date) for t in trend[-6:]) else []),
                   "| Month | Claims | Paid | Denial rate |", "| --- | ---: | ---: | ---: |"]
         for t in trend[-6:]:
-            lines.append(f"| {t['month']} | {fmt(t['claims_change'], '%')} | "
+            star = "\\*" if still_filling_through(t["month"], snapshot_date) else ""
+            lines.append(f"| {t['month']}{star} | {fmt(t['claims_change'], '%')} | "
                          f"{fmt(t['paid_change'], '%')} | {fmt(t['denial_rate_pp'])} |")
     if duplicates is not None:
         lines += ["", "## Potential duplicate services", "",
@@ -1145,7 +1152,7 @@ def plot_denial_matrix(data: dict, out_path) -> bool:
     return True
 
 
-def plot_denied_dollars_by_month(data: dict, out_path) -> bool:
+def plot_denied_dollars_by_month(data: dict, out_path, as_of: dt.date | None = None) -> bool:
     """Stacked bars of denied billed dollars by reason per ended service month.
     With nothing denied in those months it removes a chart left by an earlier run."""
     months, reasons = (data or {}).get("months") or [], (data or {}).get("reasons") or {}
@@ -1158,10 +1165,12 @@ def plot_denied_dollars_by_month(data: dict, out_path) -> bool:
         size, unit = (1e6, "M") if v >= 1e6 else (1e3, "k") if v >= 1e3 else (1, "")
         return f"${v / size:,.{1 if unit else 0}f}{unit}"
 
+    filling = [m for m in months if still_filling_through(m, as_of)]
+    labels = [m + "*" if m in filling else m for m in months]
     fig, ax = plt.subplots(figsize=(9, 4.6))
     base = [0.0] * len(months)
     for name, values in sorted(reasons.items(), key=lambda item: (-sum(item[1]), item[0])):
-        ax.bar(months, values, bottom=base, label=name)
+        ax.bar(labels, values, bottom=base, label=name)
         base = [a + b for a, b in zip(base, values)]
     for i, total in enumerate(totals):
         ax.annotate(short(total), xy=(i, total), xytext=(0, 3), textcoords="offset points", ha="center", fontsize=8)
@@ -1170,9 +1179,11 @@ def plot_denied_dollars_by_month(data: dict, out_path) -> bool:
     ax.set_ylabel("Billed on denied claims (USD)")
     ax.set_title("Denied billed dollars by reason, ended service months (synthetic)", fontsize=11)
     ax.legend(fontsize=8, loc="upper left", bbox_to_anchor=(1.01, 1))
-    fig.text(0.5, 0.01, "Billed is a charge, not a loss. Early months are sparse backfill; month size is not utilization.",
-             ha="center", fontsize=8)
-    fig.tight_layout(rect=(0, 0.04, 1, 1))
+    note = "Billed is a charge, not a loss. Early months are sparse backfill; month size is not utilization."
+    if filling:
+        note += "\n* Can still gain claims from later batches, so a lower bar may be incomplete data."
+    fig.text(0.5, 0.01, note, ha="center", fontsize=8)
+    fig.tight_layout(rect=(0, 0.07 if filling else 0.04, 1, 1))
     fig.savefig(out_path, dpi=120)
     plt.close(fig)
     return True
