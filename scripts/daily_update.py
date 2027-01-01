@@ -239,7 +239,7 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
     if report.plot_monthly_denial_rate(monthly, REPORTS / "monthly_denial_rate.png",
                                        snapshot_date=today, latest_service_date=latest_service_date):
         print("wrote monthly denial rate chart")
-    if report.plot_paid_change_bridge(pipe.paid_change_bridge(), REPORTS / "paid_change_bridge.png"):
+    if report.plot_paid_change_bridge(pipe.paid_change_bridge(), REPORTS / "paid_change_bridge.png", as_of=today):
         print("wrote paid change chart")
     if report.plot_procedure_denial_intervals(pipe.procedure_denial_intervals(),
                                               REPORTS / "procedure_denial_intervals.png"):

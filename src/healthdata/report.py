@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import calendar
 import datetime as dt
+import textwrap
 from pathlib import Path
 
 import matplotlib
@@ -11,6 +12,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.ticker import FuncFormatter
 
+from .claims import SERVICE_SPREAD_DAYS
 from .pipeline import INVALID_SERVICE_MONTH
 
 
@@ -21,9 +23,21 @@ MONTH_NOTE = ("Monthly counts here are shaped by the synthetic generator (daily 
 
 
 
+def still_filling_through(month: str, as_of: dt.date | None) -> dt.date | None:
+    """The last batch date that can still add claims to a service month, when
+    that date has not passed on `as_of`; otherwise None. A batch spreads service
+    dates over the SERVICE_SPREAD_DAYS ending on its own date."""
+    if as_of is None or month == INVALID_SERVICE_MONTH:
+        return None
+    year, number = int(month[:4]), int(month[5:7])
+    last = dt.date(year, number, calendar.monthrange(year, number)[1]) + dt.timedelta(days=SERVICE_SPREAD_DAYS - 1)
+    return last if as_of <= last else None
+
+
 def partial_month_note(month: str, snapshot_date: dt.date | None,
                        latest_service_date: dt.date | None) -> str:
-    """Label an open month or one whose records end before month-end.
+    """Label an open month, one whose records end before month-end, or one later
+    batches can still add to.
 
     A service date marks a record in the store, not proof of coverage.
     """
@@ -32,6 +46,8 @@ def partial_month_note(month: str, snapshot_date: dt.date | None,
     elif (latest_service_date is not None and month == latest_service_date.strftime("%Y-%m")
           and latest_service_date.day < calendar.monthrange(latest_service_date.year, latest_service_date.month)[1]):
         note = f"{month} records stop before month-end"
+    elif through := still_filling_through(month, snapshot_date):
+        note = f"{month} can still gain claims from later batches through {through.isoformat()}"
     else:
         return ""
     if latest_service_date is not None and month == latest_service_date.strftime("%Y-%m"):
@@ -813,6 +829,10 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
 
         lines += ["", "## What moved paid dollars, latest two ended months", "",
                   "![Paid change bridge](paid_change_bridge.png)", "",
+                  *([f"**{b['current_month']} can still gain claims from later batches through "
+                     f"{still_filling_through(b['current_month'], snapshot_date).isoformat()}.** A drop against "
+                     f"{b['previous_month']} may only be incomplete data.", ""]
+                    if still_filling_through(b["current_month"], snapshot_date) else []),
                   f"Paid went from {money(b['previous_paid'])} on {b['previous_claims']:,} claims ({b['previous_month']}) "
                   f"to {money(b['current_paid'])} on {b['current_claims']:,} claims ({b['current_month']}). The three parts "
                   "add up to the change (rounding aside). Synthetic data: monthly claim volume follows how batches "
@@ -883,7 +903,7 @@ def plot_monthly_financials(monthly: list[dict], out_path, *, snapshot_date: dt.
     ax.set_xticks(x, months)
     title = "Monthly billed vs paid (synthetic, generator-shaped)\nMonths before the 90-day spread are sparse backfill"
     if coverage:
-        title += f"\n* {coverage}. Do not compare with a full month."
+        title += "\n" + textwrap.fill(f"* {coverage}. Do not compare with a full month.", 95)
     if invalid:
         title += f"\nExcluded from chart: {invalid:,} claims with invalid service dates"
     ax.set_title(title, fontsize=10)
@@ -939,7 +959,7 @@ def plot_monthly_denial_rate(monthly: list[dict], out_path, *, snapshot_date: dt
     if len(valid) > len(rows):
         title += f"\n{len(valid) - len(rows)} months under {min_claims} claims (sparse backfill) not shown"
     if coverage:
-        title += f"\n* {coverage}."
+        title += "\n" + textwrap.fill(f"* {coverage}.", 95)
     ax.set_title(title, fontsize=10)
     ax.set_ylim(bottom=0)
     ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _pos: f"{v:.0%}"))
@@ -1014,7 +1034,7 @@ def plot_dollar_waterfall(w: dict, out_path) -> bool:
     return True
 
 
-def plot_paid_change_bridge(b: dict, out_path) -> bool:
+def plot_paid_change_bridge(b: dict, out_path, as_of: dt.date | None = None) -> bool:
     """Waterfall from the earlier month's paid dollars to the later month's:
     volume, procedure mix and paid per claim, each starting where the last one
     ended. With no bridge to draw it removes a chart left by an earlier run."""
@@ -1046,9 +1066,11 @@ def plot_paid_change_bridge(b: dict, out_path) -> bool:
     ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: short(v)))
     ax.set_ylabel("Paid (USD)")
     ax.set_title("What moved paid dollars by service month (synthetic)")
-    fig.text(0.5, 0.01, "Arithmetic split, not a cause. Claim volume follows how batches were generated, not utilization.",
-             ha="center", fontsize=8)
-    fig.tight_layout(rect=(0, 0.04, 1, 1))
+    note = "Arithmetic split, not a cause. Claim volume follows how batches were generated, not utilization."
+    if filling := still_filling_through(b["current_month"], as_of):
+        note += f"\n{b['current_month']} can still gain claims through {filling.isoformat()}, so a drop may be incomplete data."
+    fig.text(0.5, 0.01, note, ha="center", fontsize=8)
+    fig.tight_layout(rect=(0, 0.07, 1, 1))
     fig.savefig(out_path, dpi=120)
     plt.close(fig)
     return True

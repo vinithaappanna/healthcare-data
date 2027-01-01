@@ -204,7 +204,7 @@ def test_financials_chart_and_report_label_the_open_month(tmp_path, monkeypatch)
     dates = {'snapshot_date': dt.date(2026, 10, 15), 'latest_service_date': dt.date(2026, 10, 14)}
     assert report.plot_monthly_financials(MONTHLY, tmp_path / 'open.png', **dates)
     assert '2026-10 is month to date (latest stored service date: 2026-10-14)' in captured['title']
-    assert 'Do not compare with a full month' in captured['title']
+    assert 'Do not compare with a full month' in captured['title'].replace('\n', ' ')
     assert 'synthetic' in captured['title'] and 'sparse backfill' in captured['title']
     assert captured['ticks'] == ['2026-09', '2026-10*']
     assert captured['styles'] == ['-', '--', '-', '--']
@@ -216,7 +216,8 @@ def test_financials_chart_and_report_label_the_open_month(tmp_path, monkeypatch)
 def test_financials_coverage_labels_service_dates_without_asserting_completeness():
     note = report.partial_month_note
     assert 'stop before month-end' in note('2028-02', dt.date(2028, 3, 1), dt.date(2028, 2, 28))
-    assert not note('2028-02', dt.date(2028, 3, 1), dt.date(2028, 2, 29))
+    assert 'can still gain claims' in note('2028-02', dt.date(2028, 3, 1), dt.date(2028, 2, 29))
+    assert not note('2028-02', dt.date(2028, 7, 1), dt.date(2028, 2, 29))      # no batch can reach back this far
     assert 'month to date' in note('2028-02', dt.date(2028, 2, 29), dt.date(2028, 2, 29))
 
 
@@ -393,3 +394,20 @@ def test_denied_dollars_by_month_data_and_chart(tmp_path, monkeypatch):
     assert report.plot_denied_dollars_by_month(data, out) and out.stat().st_size > 0
     assert [t.get_text() for t in seen[0].axes[0].texts] == ["$150", "$40"]
     assert not report.plot_denied_dollars_by_month({"months": [], "reasons": {}}, out) and not out.exists()
+
+
+def test_a_recently_ended_month_stays_marked_until_batches_can_no_longer_reach_it(tmp_path):
+    assert report.still_filling_through("2026-12", dt.date(2027, 3, 30)) == dt.date(2027, 3, 30)
+    assert report.still_filling_through("2026-12", dt.date(2027, 3, 31)) is None
+    assert report.still_filling_through("2026-12", None) is None
+    note = report.partial_month_note("2026-12", dt.date(2027, 1, 1), dt.date(2026, 12, 31))
+    assert note == ("2026-12 can still gain claims from later batches through 2027-03-30 "
+                    "(latest stored service date: 2026-12-31)")
+    assert report.partial_month_note("2026-12", dt.date(2027, 4, 1), dt.date(2026, 12, 31)) == ""
+    bridge = {"previous_month": "2026-11", "current_month": "2026-12", "previous_claims": 10, "current_claims": 4,
+              "previous_paid": 1000.0, "current_paid": 400.0, "change": -600.0, "volume_effect": -600.0,
+              "mix_effect": 0.0, "paid_per_claim_effect": 0.0}
+    md = report.render_markdown([], [], [], 14, paid_bridge=bridge, snapshot_date=dt.date(2027, 1, 2))
+    assert "**2026-12 can still gain claims from later batches through 2027-03-30.**" in md
+    assert "can still gain" not in report.render_markdown([], [], [], 14, paid_bridge=bridge,
+                                                          snapshot_date=dt.date(2027, 6, 1))
