@@ -203,10 +203,10 @@ def test_financials_chart_and_report_label_the_open_month(tmp_path, monkeypatch)
     monkeypatch.setattr(Figure, 'savefig', capture)
     dates = {'snapshot_date': dt.date(2026, 10, 15), 'latest_service_date': dt.date(2026, 10, 14)}
     assert report.plot_monthly_financials(MONTHLY, tmp_path / 'open.png', **dates)
-    assert '2026-10 is month to date (latest stored service date: 2026-10-14)' in captured['title']
+    assert '2026-10 is month to date (latest stored service date: 2026-10-14)' in captured['title'].replace('\n', ' ')
     assert 'Do not compare with a full month' in captured['title'].replace('\n', ' ')
     assert 'synthetic' in captured['title'] and 'sparse backfill' in captured['title']
-    assert captured['ticks'] == ['2026-09', '2026-10*']
+    assert captured['ticks'] == ['2026-09*', '2026-10*']      # September can still gain claims too
     assert captured['styles'] == ['-', '--', '-', '--']
     assert captured['bottom'] == 0
     assert captured['tick_formatter'](6000) == '$6k' and captured['tick_formatter'](0) == '$0'
@@ -262,7 +262,7 @@ def test_monthly_financials_display_explains_invalid_date_bucket(tmp_path, monke
     assert not report.plot_monthly_financials([invalid], tmp_path / 'invalid.png')
     def check(fig, *_args, **_kwargs):
         ax, = fig.axes
-        assert [tick.get_text() for tick in ax.get_xticklabels()] == ['2026-09', '2026-10*']
+        assert [tick.get_text() for tick in ax.get_xticklabels()] == ['2026-09*', '2026-10*']
         assert 'Excluded from chart: 2 claims with invalid service dates' in ax.get_title()
         assert ax.get_ylim()[1] < invalid['billed']
     monkeypatch.setattr(Figure, 'savefig', check)
@@ -324,8 +324,8 @@ def test_monthly_denial_rate_chart_skips_small_months_and_marks_a_partial_one(tm
             month("2026-12", 300, 33), month(report.INVALID_SERVICE_MONTH, 500, 500)]
     assert report.plot_monthly_denial_rate(rows, tmp_path / "d.png", snapshot_date=dt.date(2026, 12, 20),
                                            latest_service_date=dt.date(2026, 12, 20))
-    assert seen["ticks"] == ["2026-10", "2026-11", "2026-12*"]
-    assert "1 months under 100 claims" in seen["title"] and "* 2026-12" in seen["title"]
+    assert seen["ticks"] == ["2026-10*", "2026-11*", "2026-12*"]      # all three can still gain claims
+    assert "1 months under 100 claims" in seen["title"] and "* 2026-09 to 2026-11 can still gain claims" in seen["title"].replace("\n", " ")
     assert not report.plot_monthly_denial_rate([month("2026-09", 5, 1)], tmp_path / "n.png")
 
 
@@ -449,6 +449,30 @@ def test_new_year_round_keeps_december_marked(tmp_path):
 
     run(2026, 12, 31, 20, 0)
     md = run(2027, 1, 1, 0, 30)
-    assert "Do not compare that total with a full month" in md and "| 2026-12\\* |" in md
+    assert "Do not compare those totals with a full month" in md and "| 2026-12\\* |" in md
     ids = (tmp_path / "data" / "claims.csv").read_text()
     assert "CLM-61231-B01-" in ids and "CLM-70101-B01-" in ids
+
+
+def test_a_first_claim_in_a_new_month_does_not_unmark_the_filling_months(tmp_path, monkeypatch):
+    def month(name, claims):
+        return {"month": name, "claims": claims, "denied": claims // 10, "billed": 100.0 * claims,
+                "allowed": 80.0 * claims, "paid": 60.0 * claims, "denial_rate": 0.1}
+    rows = [month("2026-07", 300), month("2026-11", 300), month("2026-12", 300), month("2027-01", 1)]
+    dates = {"snapshot_date": dt.date(2027, 1, 1), "latest_service_date": dt.date(2027, 1, 1)}
+    tail, note = report.unfinished_tail([r["month"] for r in rows], **dates)
+    assert tail == ["2026-11", "2026-12", "2027-01"]
+    assert note.startswith("2026-11 to 2026-12 can still gain claims") and "2027-01 is month to date" in note
+
+    seen = []
+    monkeypatch.setattr(report.plt, "close", seen.append)
+    assert report.plot_monthly_financials(rows, tmp_path / "f.png", **dates)
+    assert report.plot_monthly_denial_rate(rows, tmp_path / "r.png", **dates)
+    for fig in seen:
+        fig.canvas.draw()
+    money, rate = ([t.get_text() for t in f.axes[0].get_xticklabels()] for f in seen)
+    assert money == ["2026-07", "2026-11*", "2026-12*", "2027-01*"]
+    assert rate == ["2026-07", "2026-11*", "2026-12*"]          # January is too small to draw
+    md = report.render_markdown(rows, [], [], 901, **dates)
+    assert "| 2026-12\\* |" in md and "| 2027-01\\* |" in md and "| 2026-07 |" in md
+    assert "Do not compare those totals with a full month" in md

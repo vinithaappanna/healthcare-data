@@ -8,7 +8,7 @@ seeded RNG - no real member, patient, provider or plan data anywhere.
 
 ![Monthly billed vs paid](reports/monthly_financials.png)
 
-A dashed segment and an asterisk mark a partial final month, including a month that ended recently and can still gain claims (batches reach back 90 days). The latest stored service date is not a completeness measure.
+A dashed segment and asterisks mark the latest partial month and every recently ended month that can still gain claims (batches reach back 90 days). The latest stored service date is not a completeness measure.
 
 ![Denial reasons](reports/denial_reasons.png)
 

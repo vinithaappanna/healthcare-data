@@ -55,6 +55,28 @@ def partial_month_note(month: str, snapshot_date: dt.date | None,
     return note
 
 
+STAR = "\\*"          # an escaped asterisk in a markdown table cell
+
+
+def unfinished_tail(months: list[str], snapshot_date: dt.date | None,
+                    latest_service_date: dt.date | None) -> tuple[list[str], str]:
+    """The run of months at the end of `months` that are not settled, and one
+    note covering them. Marking only the last month would drop the label from a
+    month that is still filling as soon as a newer month gets its first claim."""
+    tail: list[str] = []
+    for month in reversed(months):
+        if not partial_month_note(month, snapshot_date, latest_service_date):
+            break
+        tail.insert(0, month)
+    if not tail:
+        return [], ""
+    note = partial_month_note(tail[-1], snapshot_date, latest_service_date)
+    if len(tail) > 1:
+        earlier = tail[0] if len(tail) == 2 else f"{tail[0]} to {tail[-2]}"
+        note = f"{earlier} can still gain claims from later batches; {note}"
+    return tail, note
+
+
 def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                     plan_mix: list[tuple[str, int]], total_claims: int,
                     generated_at: dt.datetime | None = None,
@@ -132,7 +154,7 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
                  for m in monthly)
     dated = [m for m in monthly if m["month"] != INVALID_SERVICE_MONTH]
     invalid = sum(m["claims"] for m in monthly if m["month"] == INVALID_SERVICE_MONTH)
-    coverage = partial_month_note(dated[-1]["month"], snapshot_date, latest_service_date) if dated else ""
+    tail, coverage = unfinished_tail([m["month"] for m in dated], snapshot_date, latest_service_date)
     lines = [
         "# Healthcare Data - claims pipeline report",
         "",
@@ -146,14 +168,16 @@ def render_markdown(monthly: list[dict], denial_reasons: list[tuple[str, int]],
         *([year_view_note, ""] if year_view_note else []),
         "## Monthly financials",
         "",
-        MONTH_NOTE + (f" {coverage}. Do not compare that total with a full month." if coverage else ""),
+        MONTH_NOTE + (f" {coverage}. Do not compare "
+                      + ("those totals" if len(tail) > 1 else "that total") + " with a full month."
+                      + (" Marked \\* below." if coverage else "") if coverage else ""),
         "",
         "| Month | Claims | Billed | Allowed | Paid | Denial rate |",
         "| --- | ---: | ---: | ---: | ---: | ---: |",
     ]
     for m in monthly:
         lines.append(
-            f"| {m['month']} | {m['claims']} | ${m['billed']:,.0f} | "
+            f"| {m['month']}{STAR if m['month'] in tail else ''} | {m['claims']} | ${m['billed']:,.0f} | "
             f"${m['allowed']:,.0f} | ${m['paid']:,.0f} | {m['denial_rate']:.1%} |"
         )
     if invalid:
@@ -893,20 +917,21 @@ def plot_monthly_financials(monthly: list[dict], out_path, *, snapshot_date: dt.
     if not monthly:
         return False
     months = [m["month"] for m in monthly]
-    coverage = partial_month_note(months[-1], snapshot_date, latest_service_date)
+    tail, coverage = unfinished_tail(months, snapshot_date, latest_service_date)
     x = list(range(len(months)))
     fig, ax = plt.subplots(figsize=(9, 4.7 if invalid else (4.4 if coverage else 4)))
     for field, color in (("billed", "C0"), ("paid", "C1")):
         amounts = [m[field] for m in monthly]
-        n_solid = len(months) - bool(coverage)
+        n_solid = len(months) - len(tail)
         ax.plot(x[:n_solid], amounts[:n_solid], color=color, marker="o", markersize=3, label=field)
         if coverage:
             start = max(0, n_solid - 1)
             ax.plot(x[start:], amounts[start:], color=color, linestyle="--", marker="o",
-                    markerfacecolor="white", markevery=[len(x[start:]) - 1], markersize=5)
+                    markerfacecolor="white", markevery=list(range(n_solid - start, len(x[start:]))), markersize=5,
+                    label=None if n_solid else field)
     if coverage:
-        ax.axvspan(x[-1] - 0.3, x[-1] + 0.3, color="#fff0ca", zorder=0)
-        months[-1] += "*"
+        ax.axvspan(x[-len(tail)] - 0.3, x[-1] + 0.3, color="#fff0ca", zorder=0)
+        months[-len(tail):] = [m + "*" for m in tail]
     ax.set_xticks(x, months)
     title = "Monthly billed vs paid (synthetic, generator-shaped)\nMonths before the 90-day spread are sparse backfill"
     if coverage:
@@ -942,10 +967,11 @@ def plot_monthly_denial_rate(monthly: list[dict], out_path, *, snapshot_date: dt
     rows = [m for m in valid if m["claims"] >= min_claims]
     if not rows:
         return False
-    coverage = partial_month_note(rows[-1]["month"], snapshot_date, latest_service_date)
-    if rows[-1]["month"] != valid[-1]["month"]:
-        coverage = None                       # the latest month is too small to be drawn
     months = [m["month"] for m in rows]
+    tail, coverage = unfinished_tail([m["month"] for m in valid], snapshot_date, latest_service_date)
+    drawn = [m for m in months if m in tail]
+    if not drawn:
+        coverage = ""                         # no unsettled month is large enough to be drawn
     rates, lows, highs = [], [], []
     z = 1.96
     for m in rows:
@@ -959,8 +985,8 @@ def plot_monthly_denial_rate(monthly: list[dict], out_path, *, snapshot_date: dt
     fig, ax = plt.subplots(figsize=(9, 4.4))
     ax.errorbar(x, rates, yerr=[lows, highs], fmt="o", capsize=4, color="#1971c2")
     if coverage:
-        ax.axvspan(x[-1] - 0.3, x[-1] + 0.3, color="#fff0ca", zorder=0)
-        months[-1] += "*"
+        ax.axvspan(x[-len(drawn)] - 0.3, x[-1] + 0.3, color="#fff0ca", zorder=0)
+        months[-len(drawn):] = [m + "*" for m in drawn]
     ax.set_xticks(x, months)
     title = "Denial rate by service month with 95% interval (synthetic, generator-shaped)"
     if len(valid) > len(rows):
