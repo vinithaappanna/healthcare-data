@@ -23,6 +23,7 @@
   python scripts/query.py oopmonths [--limit 6000]   # members newly above a hypothetical out-of-pocket limit per service month (synthetic)
   python scripts/query.py oopwatch [--limit 6000] [--share 0.8] [--csv]   # members close to, not above, a hypothetical out-of-pocket limit (synthetic)
   python scripts/query.py serviceyears [--csv]   # totals per service calendar year, marking years later batches can still add to
+  python scripts/query.py denialaging [--as-of YYYY-MM-DD] [--csv]   # denied claims by reason and days since service (no denial date is stored)
   python scripts/query.py edfrequent [--min 3] [--days 365] [--csv]   # members with repeat 99285 emergency visit dates in a rolling window (synthetic)
   python scripts/query.py stoploss [--attachment 10000]   # illustrative excess-of-loss view
   python scripts/query.py appealscenario [--rates 0.05,0.1] [--exclude REASON]   # hypothetical review-queue sizing
@@ -199,6 +200,30 @@ def service_year_summary(rows, as_of: date) -> list[dict]:
     return out
 
 
+AGING_BUCKETS = (("0-30", 30), ("31-60", 60), ("61-90", 90), ("91-180", 180), ("over 180", None))
+
+
+def denial_aging(rows, as_of: date) -> list[dict]:
+    """Denied claims grouped by denial reason and by days from service date to
+    `as_of`. The data has no decision or notice date, so this is age since
+    service, not age since denial, and it does not give any appeal deadline.
+    Billed dollars are charges, not amounts recoverable. Claims dated after
+    `as_of` are left out."""
+    cells: dict[str, dict] = {}
+    for r in rows:
+        if r["status"] != "denied":
+            continue
+        age = (as_of - date.fromisoformat(r["service_date"])).days
+        if age < 0:
+            continue
+        label = next(name for name, top in AGING_BUCKETS if top is None or age <= top)
+        cell = cells.setdefault(r["denial_reason"], {name: [0, 0.0] for name, _ in AGING_BUCKETS})[label]
+        cell[0] += 1
+        cell[1] += float(r["billed_amount"] or 0)
+    return [{"denial_reason": reason, "age_days": name, "claims": n, "billed": round(billed, 2)}
+            for reason, buckets in sorted(cells.items()) for name, (n, billed) in buckets.items()]
+
+
 def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -209,6 +234,7 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
     sw = sub.add_parser("stopwatch"); sw.add_argument("--attachment", type=float, default=50000.0); sw.add_argument("--share", type=float, default=0.5); sw.add_argument("--csv", action="store_true")
     ed = sub.add_parser("edfrequent"); ed.add_argument("--min", type=int, default=3); ed.add_argument("--days", type=int, default=365); ed.add_argument("--csv", action="store_true")
     sy = sub.add_parser("serviceyears"); sy.add_argument("--csv", action="store_true")
+    da = sub.add_parser("denialaging"); da.add_argument("--as-of", type=date.fromisoformat); da.add_argument("--csv", action="store_true")
     sub.add_parser("originrates").add_argument("--exact", action="store_true")
     sub.add_parser("roundcheck")
     sub.add_parser("dupqueue").add_argument("--csv", action="store_true")
@@ -564,6 +590,19 @@ def main(argv: list[str] | None = None, store: Path | None = None) -> int:
             return 0
         print(json.dumps({"years": years, "note": "synthetic data. A year that can still gain claims, or holds only a few "
                           "months, is not comparable with a full one"}, indent=2))
+        return 0
+    if args.cmd == "denialaging":
+        as_of = args.as_of or date.today()
+        cells = denial_aging(pipe.load_store().values(), as_of)
+        if args.csv:
+            writer = csv.writer(sys.stdout, lineterminator="\n")
+            fields = ["denial_reason", "age_days", "claims", "billed"]
+            writer.writerow(fields)
+            writer.writerows([c[f] for f in fields] for c in cells)
+            return 0
+        print(json.dumps({"as_of": as_of.isoformat(), "cells": cells,
+                          "note": "synthetic data. Age is days since the service date because no denial date is stored, so "
+                                  "it is not time left to appeal. Billed dollars are charges, not recoverable amounts"}, indent=2))
         return 0
     if args.cmd == "edfrequent":
         if args.min < 1 or args.days < 1:

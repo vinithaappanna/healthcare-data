@@ -87,6 +87,7 @@ python scripts/query.py oopplans [--limit 6000]   # members above a hypothetical
 python scripts/query.py oopmonths [--limit 6000]   # members newly above a hypothetical out-of-pocket limit per service month (synthetic)
 python scripts/query.py oopwatch [--limit 6000] [--share 0.8] [--csv]   # members close to, not above, a hypothetical out-of-pocket limit (synthetic)
 python scripts/query.py serviceyears   # totals per service year; check can_still_gain_claims before comparing
+python scripts/query.py denialaging --csv   # denied claims by reason and days since service, not since denial
 python scripts/query.py edfrequent --csv   # members with 3+ emergency visit dates (99285) within 365 days, synthetic screen
 python scripts/query.py stoploss [--attachment 10000]   # illustrative excess-of-loss view: paid dollars above a per-member attachment point (synthetic, not annual, not a quote); also split by service year, which the daily report shows at three attachment points
 python scripts/query.py appealscenario [--rates 0.05,0.1] [--exclude "Duplicate claim"]   # hypothetical review-queue sizing: billed dollars touched at assumed overturn rates (not a prediction)
