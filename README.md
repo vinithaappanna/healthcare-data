@@ -130,6 +130,8 @@ python scripts/query.py roundamount        # share of claims with whole-dollar b
 python scripts/query.py zerodiscount       # non-denied claims with allowed = billed, and paid = allowed, overall and by plan
 python -m pytest                    # offline test suite
 ```
+`scripts/daily_update.py` also draws the same view as `reports/denial_aging.png`.
+
 
 The update uses the New York calendar date for batch IDs and stores the last batch ingest timestamp with a UTC offset. If the generated batch is incomplete, the update fails without writing any of that batch or advancing the batch log. The repeat guard measures elapsed time; it reads older offset-free log timestamps as New York time. An unreadable log, missing or invalid timestamp in an existing log, or a future timestamp blocks ingest, including with `--force`, until the clock or log is fixed. A first run with no log is allowed. `--report-only` still works. The log is replaced only after its new JSON is fully written. If that replacement fails after ingest, the script stops without regenerating the report and names the batch already in the store. Check the store and log before retrying; the two files are not one transaction.
 

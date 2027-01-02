@@ -13,6 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from healthdata import report
+from healthdata.cli import denial_aging
 from healthdata.claims import SERVICE_SPREAD_DAYS, ClaimGenerator, next_batch_index
 from healthdata.pipeline import InvalidStoredClaims, Pipeline, parse_service_date
 from healthdata.quality import load_rows, run_checks
@@ -251,6 +252,8 @@ def main(root: Path | None = None, report_only: bool = False, min_hours: float =
         print("wrote denied dollars by month chart")
     if report.plot_denial_categories(pipe.denial_categories(), REPORTS / "denial_categories.png"):
         print("wrote denial category chart")
+    if report.plot_denial_aging(denial_aging(rows, today), REPORTS / "denial_aging.png", today):
+        print("wrote denial aging chart")
     if report.plot_denial_reasons(reasons, REPORTS / "denial_reasons.png"):
         print("wrote denial chart")
     print("wrote reports/claims_report.md")

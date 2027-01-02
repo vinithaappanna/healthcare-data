@@ -1215,6 +1215,36 @@ def plot_denied_dollars_by_month(data: dict, out_path, as_of: dt.date | None = N
     return True
 
 
+def plot_denial_aging(cells: list[dict], out_path, as_of: dt.date) -> bool:
+    """Stacked bars of denied claims per reason by days since the service date.
+    No denial date is stored, so this is not age since denial. False when there
+    is nothing to draw."""
+    if not cells:
+        return False
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    reasons = sorted({c["denial_reason"] for c in cells},
+                     key=lambda r: sum(c["claims"] for c in cells if c["denial_reason"] == r))
+    ages = list(dict.fromkeys(c["age_days"] for c in cells))
+    counts = {(c["denial_reason"], c["age_days"]): c["claims"] for c in cells}
+    fig, ax = plt.subplots(figsize=(9, 4.5))
+    left = [0] * len(reasons)
+    for age, color in zip(ages, ("#c6dbef", "#9ecae1", "#6baed6", "#3182bd", "#08519c")):
+        values = [counts.get((r, age), 0) for r in reasons]
+        ax.barh(reasons, values, left=left, label=f"{age} days", color=color)
+        left = [a + b for a, b in zip(left, values)]
+    ax.set_xlabel("Denied claims")
+    ax.set_title(f"Denied claims by days since service, as of {as_of.isoformat()} (synthetic)\n"
+                 "No denial date is stored, so this is not time left to appeal", fontsize=10)
+    ax.legend(title="Age since service", fontsize=8, loc="center left", bbox_to_anchor=(1.0, 0.5))
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=120)
+    plt.close(fig)
+    return True
+
+
 def plot_denial_reasons(denial_reasons: list[tuple[str, int]], out_path) -> bool:
     if not denial_reasons:
         return False
